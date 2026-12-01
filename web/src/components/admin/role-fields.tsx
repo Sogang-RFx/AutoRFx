@@ -13,7 +13,7 @@ export function RoleFields({ draft, departments, onChange }: Props) {
   const scope = isAdmin
     ? "조항 전체를 보고 계정과 회사 설정을 관리합니다."
     : department
-      ? `조항 범위: ${departmentScope(department)} · 금액 조항: ${departmentCost(department)} · ${department.role}`
+      ? `조항 범위: ${departmentScope(department, departments)} · 금액 조항: ${departmentCost(department)} · ${department.role}`
       : "부서를 고르면 조항 범위가 정해집니다.";
   return (
     <>

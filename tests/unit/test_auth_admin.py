@@ -59,6 +59,7 @@ BODIES = {
     },
     ("PATCH", "/admin/users/{}"): {"role": "admin"},
     ("POST", "/admin/users/{}/password"): {"password": "temporary password"},
+    ("PUT", "/admin/org-departments"): {"departments": []},
 }
 
 
@@ -315,3 +316,76 @@ def test_the_audit_log_shows_the_latest_two_hundred(small: Accounts):
     assert len(before.splitlines()) >= 210
     small["admin"].post(f"/admin/users/{id_of(small, 'quality')}/logout")
     assert path.read_bytes().startswith(before), "nothing written earlier is changed"
+
+
+# ── company departments (auth-rbac §3a) ─────────────────────────────────────
+def org_body(*departments: dict) -> dict:
+    body = {"departments": list(departments)}
+    assert_valid("org-departments-request", body)
+    return body
+
+
+def estimating(**change: object) -> dict:
+    return {"id": None, "label": "견적팀", "areas": ["quality", "purchasing"], "cost_visible": False, **change}
+
+
+def test_an_added_department_can_be_given_to_an_account_and_sets_its_scope(small: Accounts):
+    admin = small["admin"]
+    saved = admin.put("/admin/org-departments", json=org_body(estimating()))
+    assert saved.status_code == 200, saved.text
+    assert_valid("org-departments", saved.json())
+    (department,) = saved.json()["data"]["departments"]
+    assert {a["id"] for a in saved.json()["data"]["areas"]} == set(DEPARTMENTS)
+
+    meta = admin.get("/meta").json()
+    assert_valid("meta", meta)
+    listed = {d["id"]: d for d in meta["data"]["departments"]}
+    assert listed[department["id"]]["areas"] == ["quality", "purchasing"]
+
+    body = {
+        "username": "estimator",
+        "display_name": "견적 담당",
+        "password": "temporary password",
+        "role": "member",
+        "department": department["id"],
+    }
+    assert admin.post("/admin/users", json=body).status_code == 200
+    client = small.anonymous()
+    assert login(client, "estimator", "temporary password").status_code == 200
+    assert change_password(client, "temporary password", "a brand new password").status_code == 200
+    me = client.get("/auth/me").json()["data"]["viewer"]
+    assert (me["department_label"], me["full_scope"], me["can_upload"], me["group"]) == (
+        "견적팀",
+        False,
+        False,
+        "cost_restricted",
+    )
+
+
+def test_a_department_in_use_cannot_be_dropped(small: Accounts):
+    admin = small["admin"]
+    saved = admin.put("/admin/org-departments", json=org_body(estimating()))
+    (department,) = saved.json()["data"]["departments"]
+    body = {
+        "username": "estimator",
+        "display_name": "견적 담당",
+        "password": "temporary password",
+        "role": "member",
+        "department": department["id"],
+    }
+    assert admin.post("/admin/users", json=body).status_code == 200
+    refused = admin.put("/admin/org-departments", json=org_body())
+    assert error_of(refused) == (409, "department_in_use")
+    assert admin.get("/admin/org-departments").json()["data"]["departments"] == [department]
+
+
+def test_a_list_that_cannot_be_kept_is_refused_with_a_message(small: Accounts):
+    refused = small["admin"].put("/admin/org-departments", json=org_body(estimating(areas=["no-such-area"])))
+    assert error_of(refused) == (400, "invalid_request")
+    assert small["admin"].get("/admin/org-departments").json()["data"]["departments"] == []
+
+
+def test_a_member_cannot_read_or_save_company_departments(small: Accounts):
+    member = small["quality"]
+    assert error_of(member.get("/admin/org-departments")) == (403, "forbidden")
+    assert error_of(member.put("/admin/org-departments", json=org_body())) == (403, "forbidden")

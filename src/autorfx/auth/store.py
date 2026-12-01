@@ -161,12 +161,18 @@ class AuthStore:
         self,
         work_dir: Path,
         *,
-        department_ids: Sequence[str],
+        department_ids: Sequence[str] | Callable[[], Iterable[str]],
         now: Callable[[], float] = time.time,
         session_hours: float = SESSION_HOURS,
     ) -> None:
         self.path = Path(work_dir).resolve() / AUTH_DIR / DB_NAME
-        self._departments = frozenset(department_ids)
+        # A callable is asked at each check, so departments an administrator adds later are known at once.
+        self._department_ids: Callable[[], Iterable[str]]
+        if callable(department_ids):
+            self._department_ids = department_ids
+        else:
+            fixed = frozenset(department_ids)
+            self._department_ids = lambda: fixed
         self._now = now
         self._session_ms = int(session_hours * 3600 * 1000)
         self._throttle = LoginThrottle(now)
@@ -453,7 +459,7 @@ class AuthStore:
                 raise _invalid("관리자(admin)는 부서를 두지 않습니다.")
         elif department is None:
             raise _invalid("부서 계정(member)은 부서를 골라야 합니다.")
-        elif department not in self._departments:
+        elif department not in frozenset(self._department_ids()):
             raise _invalid("없는 부서입니다.")
 
     def _insert(self, db: sqlite3.Connection, account: NewAccount, hashed: str) -> UserRecord:

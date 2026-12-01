@@ -821,8 +821,43 @@ export const Department = z.object({
   receives_all: z.boolean(),
   /** True for a department whose accounts may see amount and unit-price clauses (the cost-visible group). */
   cost_visible: z.boolean(),
+  /** A company department (docs/auth-rbac.md §3a) lists the rule departments it receives; a rule department has none. */
+  areas: z.array(z.string()).optional(),
 });
 export type Department = z.infer<typeof Department>;
+
+// ── Company departments (administrators) ────────────────────────────────────
+/**
+ * A department the company defined. `areas` are rule department ids ("업무 영역");
+ * the clause scope is their union. Cost visibility is off unless switched on.
+ */
+export const OrgDepartment = z.object({
+  id: z.string().regex(/^org-[0-9a-f]{12}$/),
+  label: z.string().min(1).max(40),
+  areas: z.array(z.string()).min(1),
+  cost_visible: z.boolean(),
+});
+export type OrgDepartment = z.infer<typeof OrgDepartment>;
+/** `areas` are the rule departments a company department may pick from. */
+export const OrgDepartmentsResponse = envelope(
+  z.object({
+    departments: z.array(OrgDepartment).max(30),
+    areas: z.array(z.object({ id: z.string(), label: z.string() })),
+  }),
+);
+export type OrgDepartmentsResponse = z.infer<typeof OrgDepartmentsResponse>;
+/** Body of `PUT /admin/org-departments`: the whole list. `id: null` is a new department. */
+export const OrgDepartmentsRequest = z.object({
+  departments: z.array(
+    z.object({
+      id: z.string().nullable(),
+      label: z.string(),
+      areas: z.array(z.string()),
+      cost_visible: z.boolean(),
+    }),
+  ),
+});
+export type OrgDepartmentsRequest = z.infer<typeof OrgDepartmentsRequest>;
 export const MetaResponse = envelope(
   z.object({
     departments: z.array(Department),
@@ -1094,6 +1129,8 @@ export const CONTRACT_SCHEMAS = {
   "admin-user-patch-request": AdminUserPatchRequest,
   "admin-password-request": AdminPasswordRequest,
   audit: AuditResponse,
+  "org-departments": OrgDepartmentsResponse,
+  "org-departments-request": OrgDepartmentsRequest,
   "rfq-list": RfqListResponse,
   ok: OkResponse,
   "sheet-columns-request": SheetColumnsRequest,

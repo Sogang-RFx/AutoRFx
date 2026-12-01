@@ -32,11 +32,13 @@ from autorfx.auth import (
     Viewer,
     can_manage,
     can_upload,
+    placement_of,
     scope_of,
 )
 from autorfx.auth.passwords import MAX_LENGTH, MIN_LENGTH
 from autorfx.auth.store import UNSET
 from autorfx.models import Model
+from autorfx.org import OrgError
 
 open_router = APIRouter()
 router = APIRouter(dependencies=[Depends(current_viewer)])
@@ -80,20 +82,31 @@ class ResetBody(Model):
     password: NewPassword
 
 
+class OrgDepartmentIn(Model):
+    id: str | None
+    label: str = Field(max_length=200)
+    areas: list[str] = Field(max_length=100)
+    cost_visible: bool
+
+
+class OrgBody(Model):
+    departments: list[OrgDepartmentIn] = Field(max_length=200)
+
+
 # ── payloads ────────────────────────────────────────────────────────────────
 def viewer_payload(viewer: Viewer, state: AppState) -> dict:
-    scope = scope_of(viewer, state.ruleset)
-    rule = state.ruleset.department(viewer.department) if viewer.department else None
+    scope = scope_of(viewer, state.ruleset, state.org)
+    placement = placement_of(viewer.department, state.ruleset, state.org)
     data = {
         "user_id": viewer.user_id,
         "username": viewer.username,
         "display_name": viewer.display_name,
         "role": viewer.role,
         "department": viewer.department,
-        "department_label": rule.label if rule else None,
+        "department_label": placement.label if placement else None,
         "group": scope.group,
         "full_scope": scope.is_full,
-        "can_upload": can_upload(viewer, state.ruleset),
+        "can_upload": can_upload(viewer, state.ruleset, state.org),
         "can_manage": can_manage(viewer),
         "must_change_password": viewer.must_change_password,
     }
@@ -302,3 +315,35 @@ def delete_user(user_id: str, admin: AdminViewer, state: State) -> dict:
 @admin_router.get("/audit")
 def audit(state: State) -> dict:
     return {"data": {"entries": state.audit.recent()}, "provenance": {}}
+
+
+def _org_payload(state: AppState) -> dict:
+    areas = [{"id": d.id, "label": d.label} for d in state.ruleset.departments]
+    departments = [d.model_dump(mode="json") for d in state.org.departments]
+    return {"data": {"departments": departments, "areas": areas}, "provenance": {}}
+
+
+@admin_router.get("/org-departments")
+def org_departments(state: State) -> dict:
+    return _org_payload(state)
+
+
+@admin_router.put("/org-departments")
+def save_org_departments(body: OrgBody, admin: AdminViewer, state: State) -> dict:
+    """Replace the whole list. Nothing is reanalysed: departments only change who sees what."""
+    sent = {d.id for d in body.departments if d.id is not None}
+    used = {u.department for u in state.auth.list_users()}
+    for gone in state.org.departments:
+        if gone.id not in sent and gone.id in used:
+            raise ApiError(
+                409,
+                "department_in_use",
+                f"'{gone.label}' 부서를 쓰는 계정이 있어 지울 수 없습니다. 계정의 부서를 먼저 바꾸세요.",
+            )
+    try:
+        saved = state.org.replace([d.model_dump() for d in body.departments])
+    except OrgError as exc:
+        raise ApiError(400, "invalid_request", str(exc)) from exc
+    detail = f"departments={len(saved)} " + ",".join(f"{d.label}:{'+'.join(d.areas)}" for d in saved)
+    state.audit.record("org_departments_save", actor=admin.username, detail=detail[:200])
+    return _org_payload(state)

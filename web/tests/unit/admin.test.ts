@@ -68,3 +68,31 @@ describe("scope of a department", () => {
     expect([departmentScope(d(false, true)), departmentCost(d(false, true))]).toEqual(["자기 부서", "열람함"]);
   });
 });
+
+describe("company departments", () => {
+  const rule = (id: string, label: string): Department => ({
+    id,
+    label,
+    role: "룰셋",
+    receives_all: false,
+    cost_visible: false,
+  });
+  const company: Department = {
+    id: "org-0123456789ab",
+    label: "견적팀",
+    role: "회사 부서",
+    receives_all: false,
+    cost_visible: false,
+    areas: ["quality", "purchasing"],
+  };
+
+  it("lists the work areas it receives by their labels", () => {
+    const all = [rule("quality", "품질"), rule("purchasing", "구매"), company];
+    expect(departmentScope(company, all)).toBe("품질, 구매");
+    expect(departmentScope(rule("quality", "품질"), all)).toBe("자기 부서");
+  });
+
+  it("falls back to the id of an area the list does not hold", () => {
+    expect(departmentScope(company, [])).toBe("quality, purchasing");
+  });
+});

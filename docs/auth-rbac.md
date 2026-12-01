@@ -86,9 +86,20 @@ class AuthStore(work_dir, *, department_ids, now=time.time):
 | `GET /company`, `/precost*`, `price-sheet*` | 금액 열람 | 지금과 같음 |
 | 그 밖의 `/rfqs/{id}/...` | 로그인 | 범위 적용 |
 
-없앤다: `/org/departments`, 모든 `team` 쿼리와 본문 값, `org.py`, `meta.teams`, `meta.work_areas`.
+없앤다: `/org/departments`(누구나 부서를 바꾸던 경로), 모든 `team` 쿼리와 본문 값, `meta.teams`, `meta.work_areas`. 회사 부서는 §3a에서 admin 전용으로 되살린다.
 
 `viewer` 모양: `{user_id, username, display_name, role, department, department_label, group, full_scope, can_upload, can_manage, must_change_password}`.
+
+## 3a. 회사 부서 (admin이 임의로 추가)
+
+룰셋의 부서(`data/rules/departments.yaml`)는 그대로 두고, admin이 회사 고유의 부서를 더 만들 수 있다. 부서마다 **받을 업무 영역**(룰셋 부서 id)을 고르고, 금액 열람은 기본 꺼짐이다. 조항이 어느 업무 영역으로 분류됐는지는 바뀌지 않고 다시 분석하지도 않는다.
+
+- 저장: `work/_org/departments.json`(`autorfx/org.py`, 통째로 교체, 원자적 쓰기). 읽지 못하면 부서가 없는 것으로 보고, 그 부서의 계정은 범위가 없어 막힌다(거부가 기본).
+- 계정은 룰셋 부서와 같은 방식으로 회사 부서 id(`org-<12자리 hex>`, 서버가 만든다)를 `department`로 가진다. `AuthStore`는 요청 때마다 알려진 부서 목록을 다시 묻는다.
+- 범위(`policy.scope_of`): 받을 업무 영역의 합집합, 금액 열람은 그 부서 설정. 회사 부서는 모든 조항을 받지 않으므로 업로드할 수 없다.
+- 경로(admin만): `GET /admin/org-departments` → `{departments, areas}`(`areas`는 고를 수 있는 업무 영역), `PUT /admin/org-departments` 전체 목록 교체(`id: null`은 새 부서). 계정이 쓰는 부서를 목록에서 빼면 409 `department_in_use`. 저장은 감사 기록에 남는다.
+- `GET /meta`의 `departments`에 회사 부서가 `areas`와 함께 들어가므로 계정 생성·변경 화면이 그대로 고를 수 있다.
+- 웹: `/admin/departments`(관리자 화면의 "회사 부서 추가·설정" 링크).
 
 ## 4. 범위가 걸리는 곳
 

@@ -4,6 +4,7 @@
  * password reset, forced logout, disable, delete, and the audit log. Administrators only; the server
  * refuses everybody else as well.
  */
+import Link from "next/link";
 import { useState } from "react";
 import { AccountPanel } from "@/components/admin/account-panel";
 import { AuditLog } from "@/components/admin/audit-log";
@@ -45,7 +46,10 @@ function Accounts() {
   return (
     <>
       <p className="max-w-192 text-body text-ink-muted">
-        역할과 부서가 볼 수 있는 조항을 정합니다. 바꾼 내용은 그 계정의 다음 요청부터 적용됩니다.
+        역할과 부서가 볼 수 있는 조항을 정합니다. 바꾼 내용은 그 계정의 다음 요청부터 적용됩니다.{" "}
+        <Link href="/admin/departments" data-testid="org-link" className="font-semibold text-ink underline">
+          회사 부서 추가·설정
+        </Link>
       </p>
       {meta.error && <ErrorState message={`부서 정보를 불러오지 못했습니다. ${meta.error}`} />}
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">

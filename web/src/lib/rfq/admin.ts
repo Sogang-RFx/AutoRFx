@@ -13,7 +13,13 @@ const USERNAME = /^[a-z0-9][a-z0-9_-]{2,31}$/;
 /** An administrator sees everything and belongs to no department. */
 const departmentOf = (d: AccountDraft): string | null => (d.role === "admin" ? null : d.department || null);
 
-export const departmentScope = (d: Department): string => (d.receives_all ? "전체" : "자기 부서");
+/** A company department is its chosen work areas; `all` gives their labels. */
+export const departmentScope = (d: Department, all: readonly Department[] = []): string => {
+  if (d.receives_all) return "전체";
+  if (d.areas === undefined) return "자기 부서";
+  const label = (id: string) => all.find((x) => x.id === id)?.label ?? id;
+  return d.areas.map(label).join(", ");
+};
 export const departmentCost = (d: Department): string => (d.cost_visible ? "열람함" : "열람하지 않음");
 
 export function toDraft(user: AdminUser): AccountDraft {
