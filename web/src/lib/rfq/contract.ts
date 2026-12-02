@@ -825,6 +825,8 @@ export const Department = z.object({
   areas: z.array(z.string()).optional(),
   /** The labels of `areas`, in the same order (functions are not departments, so the list cannot name them). */
   area_labels: z.array(z.string()).optional(),
+  /** A rule department: the labels of the functions it mainly receives (data/rules/work_areas.yaml). */
+  function_labels: z.array(z.string()).optional(),
 });
 export type Department = z.infer<typeof Department>;
 

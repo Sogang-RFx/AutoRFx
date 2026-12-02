@@ -127,6 +127,8 @@ def meta(state: State) -> dict:
                 "role": d.role,
                 "receives_all": d.receives_all,
                 "cost_visible": d.cost_visible,
+                # The functions it mainly receives (work_areas.yaml `departments`), for the department list.
+                "function_labels": [_function_label(rules, a) for a in rules.work_areas.of_department(d.id)],
             }
             for d in rules.departments
         ]

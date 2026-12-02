@@ -344,6 +344,8 @@ def test_an_added_department_can_be_given_to_an_account_and_sets_its_scope(small
     listed = {d["id"]: d for d in meta["data"]["departments"]}
     assert listed[department["id"]]["areas"] == ["production-approval", "sourcing"]
     assert listed[department["id"]]["area_labels"] == ["양산 승인·공정 품질", "소재·부품 조달"]
+    quality = ["품질 시스템·인증 증빙", "양산 승인·공정 품질", "클레임·보증 이행"]
+    assert listed["quality"]["function_labels"] == quality
 
     body = {
         "username": "estimator",

@@ -1,11 +1,13 @@
-/** What each department sees, from the rules the backend sent; nothing about a department is written here. */
-import { departmentCost, departmentScope } from "@/lib/rfq/admin";
+/** The rule departments and the functions assigned to them, from the rules the backend sent; nothing about a
+ * department is written here. Company departments are set on /admin/departments. */
+import { departmentCost, ruleDepartmentFunctions } from "@/lib/rfq/admin";
 import type { Department } from "@/lib/rfq/contract";
 import { Panel } from "../ui/primitives";
 
 export function ScopeTable({ departments, note }: { departments: Department[]; note: string | null }) {
+  const rules = departments.filter((d) => d.areas === undefined);
   return (
-    <Panel title="부서별 범위" labelId="scope-title">
+    <Panel title="기본 부서 목록" labelId="scope-title">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[560px] text-left text-dense" data-testid="scope-table">
           <thead className="border-b border-line bg-canvas text-label text-ink-muted">
@@ -17,13 +19,12 @@ export function ScopeTable({ departments, note }: { departments: Department[]; n
             </tr>
           </thead>
           <tbody>
-            {departments.map((d) => (
+            {rules.map((d) => (
               <tr key={d.id} className="border-b border-line last:border-b-0">
                 <th scope="row" className="px-4 py-2 font-semibold text-ink">{d.label}</th>
                 <td className="px-3 py-2 text-ink-muted">{d.role}</td>
-                <td className="px-3 py-2 text-ink">
-                  {departmentScope(d, departments)}
-                  {!d.receives_all && <span className="text-ink-muted"> · 주관하거나 참조하는 조항</span>}
+                <td className="px-3 py-2 text-ink" data-testid={`scope-functions-${d.id}`}>
+                  {ruleDepartmentFunctions(d)}
                 </td>
                 <td className={d.cost_visible ? "px-3 py-2 text-ink" : "px-3 py-2 text-ink-muted"}>{departmentCost(d)}</td>
               </tr>

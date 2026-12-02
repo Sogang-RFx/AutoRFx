@@ -20,6 +20,11 @@ export const departmentScope = (d: Department, all: readonly Department[] = []):
   const label = (id: string, i: number) => d.area_labels?.[i] ?? all.find((x) => x.id === id)?.label ?? id;
   return d.areas.map(label).join(", ");
 };
+/** A rule department in the department list: everything, or the functions assigned to it. */
+export const ruleDepartmentFunctions = (d: Department): string => {
+  if (d.receives_all) return "전체";
+  return d.function_labels?.length ? d.function_labels.join(", ") : "지정된 기능 없음";
+};
 export const departmentCost = (d: Department): string => (d.cost_visible ? "열람함" : "열람하지 않음");
 
 export function toDraft(user: AdminUser): AccountDraft {

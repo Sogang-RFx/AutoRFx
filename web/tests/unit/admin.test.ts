@@ -1,6 +1,14 @@
 /** Account screen helpers: only changes are sent, and a member always has a department. Values are invented. */
 import { describe, expect, it } from "vitest";
-import { createProblem, departmentCost, departmentScope, toCreateRequest, toPatch, type AccountDraft } from "@/lib/rfq/admin";
+import {
+  createProblem,
+  departmentCost,
+  departmentScope,
+  ruleDepartmentFunctions,
+  toCreateRequest,
+  toPatch,
+  type AccountDraft,
+} from "@/lib/rfq/admin";
 import { AdminUserCreateRequest, AdminUserPatchRequest, type AdminUser, type Department } from "@/lib/rfq/contract";
 
 const USER: AdminUser = {
@@ -91,6 +99,13 @@ describe("company departments", () => {
     const all = [rule("quality", "품질"), company];
     expect(departmentScope(company, all)).toBe("포장·재고, 소재·부품 조달");
     expect(departmentScope(rule("quality", "품질"), all)).toBe("자기 부서");
+  });
+
+  it("lists the functions assigned to a rule department, or everything", () => {
+    const quality: Department = { ...rule("quality", "품질"), function_labels: ["품질 시스템·인증 증빙", "클레임·보증 이행"] };
+    expect(ruleDepartmentFunctions(quality)).toBe("품질 시스템·인증 증빙, 클레임·보증 이행");
+    expect(ruleDepartmentFunctions({ ...quality, receives_all: true })).toBe("전체");
+    expect(ruleDepartmentFunctions(rule("legal", "법무"))).toBe("지정된 기능 없음");
   });
 
   it("names an area without a label by the department list, then by its id", () => {
