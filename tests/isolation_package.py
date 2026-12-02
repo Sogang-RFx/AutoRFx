@@ -91,7 +91,7 @@ ROUTING: dict[str, tuple[str, tuple[str, ...], bool]] = {
     "d02:1.5": ("quality", (), False),
     "d02:1.6": ("quality", (), False),
     "d02:1.7": ("quality", (), False),
-    "d02:1.8": ("logistics", (), False),
+    "d02:1.8": ("logistics", ("quality",), False),
     "d02:1.9": ("development", (), False),
     f"d03:{SHEET}": ("purchasing", (), False),
     "d04:1.1": ("sales", (), False),

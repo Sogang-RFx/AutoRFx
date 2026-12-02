@@ -34,6 +34,7 @@ from factories import precost_inputs
 from isolation_package import (
     BARE_HEADING,
     BEYOND_TEXT,
+    BRELF,
     COST,
     FIFTH,
     FILES,
@@ -308,7 +309,7 @@ def test_a_lock_does_not_say_why(api: Api, name: str):
     assert set(cost) == set(other) and COST not in json.dumps(items)
 
 
-@pytest.mark.parametrize("name", [n for n in LIMITED if n != "purchasing"])
+@pytest.mark.parametrize("name", [n for n in LIMITED if n not in OWNERS[SHEET]])
 def test_opaque_ids_are_not_a_hash_anyone_can_compute(api: Api, name: str):
     """auth-rbac §4: the id of a front matter and of a sheet (its name) and of an issue is a keyed hash."""
     accounts, rfq_id = api
@@ -630,9 +631,10 @@ def test_pre_cost_uses_the_whole_rfq_for_every_cost_department(api: Api):
     fields = {c["field"]: c for c in setups["purchasing"]["cost_inputs"]["candidates"]}
     cited = fields["target_price"]["evidence"]["finding"]["citations"][0]
     assert fields["target_price"]["value"] == "7.31"
-    assert (cited["source_doc"], cited["section_id"]) == ("d02", "1.3"), "a clause purchasing cannot open"
+    assert (cited["source_doc"], cited["section_id"]) == ("d02", "1.3")
     assert ISO in json.dumps(setups["purchasing"]), "asked because of a clause of quality"
-    assert COST not in "\n".join(everything(accounts, rfq_id, "purchasing").values())
+    # The quality clause behind that question is one purchasing cannot open anywhere else.
+    assert BRELF not in "\n".join(everything(accounts, rfq_id, "purchasing").values())
 
 
 def remembered(accounts: Accounts) -> set[str]:
