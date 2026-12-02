@@ -14,7 +14,7 @@ import { useMeta } from "@/lib/rfq/use-meta";
 const PRINCIPLES = [
   { title: "원문은 그대로", body: "원본을 고치지 않고 보관합니다. 모든 판단은 파일과 원문 위치로 돌아갑니다." },
   { title: "인용은 문장 단위", body: "결과마다 어느 파일 몇 페이지 몇 번째 문장인지 붙이고, 확인되지 않은 인용은 따로 표시합니다." },
-  { title: "범위는 계정대로", body: "내 부서가 주관하거나 참조하는 조항이 열리고, 나머지는 번호와 자물쇠만 남습니다." },
+  { title: "범위는 계정대로", body: "내 부서가 받는 기능의 조항이 열리고, 나머지는 번호와 자물쇠만 남습니다." },
 ];
 
 export default function StartPage() {

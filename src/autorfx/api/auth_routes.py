@@ -319,9 +319,28 @@ def audit(state: State) -> dict:
 
 def _org_payload(state: AppState) -> dict:
     # The functions a company department may pick from (work_areas.yaml).
-    areas = [{"id": a.id, "label": a.label} for a in state.ruleset.work_areas.areas]
+    functions = state.ruleset.work_areas
+    areas = [{"id": a.id, "label": a.label} for a in functions.areas]
+    # The rule departments with their functions: shown as a list, and loadable as company departments.
+    defaults = [
+        {
+            "id": d.id,
+            "label": d.label,
+            "team_label": d.team_label,
+            "role": d.role,
+            "receives_all": d.receives_all,
+            "cost_visible": d.cost_visible,
+            "areas": list(functions.ids if d.receives_all else functions.of_department(d.id)),
+        }
+        for d in state.ruleset.departments
+    ]
     departments = [d.model_dump(mode="json") for d in state.org.departments]
-    data = {"departments": departments, "areas": areas, "load_error": state.org.load_error is not None}
+    data = {
+        "departments": departments,
+        "areas": areas,
+        "defaults": defaults,
+        "load_error": state.org.load_error is not None,
+    }
     return {"data": data, "provenance": {}}
 
 

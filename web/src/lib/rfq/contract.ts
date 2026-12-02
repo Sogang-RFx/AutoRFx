@@ -825,8 +825,6 @@ export const Department = z.object({
   areas: z.array(z.string()).optional(),
   /** The labels of `areas`, in the same order (functions are not departments, so the list cannot name them). */
   area_labels: z.array(z.string()).optional(),
-  /** A rule department: the labels of the functions it mainly receives (data/rules/work_areas.yaml). */
-  function_labels: z.array(z.string()).optional(),
 });
 export type Department = z.infer<typeof Department>;
 
@@ -847,6 +845,18 @@ export const OrgDepartmentsResponse = envelope(
   z.object({
     departments: z.array(OrgDepartment).max(30),
     areas: z.array(z.object({ id: z.string(), label: z.string() })),
+    /** The rule departments ("기본 부서") and the functions they receive; "load" adds them as company departments. */
+    defaults: z.array(
+      z.object({
+        id: z.string(),
+        label: z.string(),
+        team_label: z.string(),
+        role: z.string(),
+        receives_all: z.boolean(),
+        cost_visible: z.boolean(),
+        areas: z.array(z.string()),
+      }),
+    ),
     /** The saved list could not be read: `departments` is empty for that reason, not because none exist. */
     load_error: z.boolean(),
   }),

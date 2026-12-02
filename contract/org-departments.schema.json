@@ -60,6 +60,48 @@
             "additionalProperties": false
           }
         },
+        "defaults": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "team_label": {
+                "type": "string"
+              },
+              "role": {
+                "type": "string"
+              },
+              "receives_all": {
+                "type": "boolean"
+              },
+              "cost_visible": {
+                "type": "boolean"
+              },
+              "areas": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "team_label",
+              "role",
+              "receives_all",
+              "cost_visible",
+              "areas"
+            ],
+            "additionalProperties": false
+          }
+        },
         "load_error": {
           "type": "boolean"
         }
@@ -67,6 +109,7 @@
       "required": [
         "departments",
         "areas",
+        "defaults",
         "load_error"
       ],
       "additionalProperties": false

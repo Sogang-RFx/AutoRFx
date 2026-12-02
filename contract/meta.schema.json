@@ -37,12 +37,6 @@
                 "items": {
                   "type": "string"
                 }
-              },
-              "function_labels": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
               }
             },
             "required": [

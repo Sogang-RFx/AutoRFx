@@ -10,6 +10,7 @@ import { useState } from "react";
 import { PageHeader } from "@/components/shell/page-header";
 import { IconWarn } from "@/components/ui/icons";
 import { Button, ErrorState, ForbiddenState, Panel, Skeleton, cx } from "@/components/ui/primitives";
+import { loadDefaults, type DefaultDepartment } from "@/lib/rfq/admin";
 import type { OrgDepartment } from "@/lib/rfq/contract";
 import { describeError, rfqApi } from "@/lib/rfq/provider";
 import { useViewer } from "@/lib/rfq/session";
@@ -55,6 +56,7 @@ function Departments() {
   // Start editing from what the server holds, once it arrives.
   if (rows === null && loaded.status === "ok") setRows(loaded.data.data.departments.map(toRow));
   const areas = loaded.status === "ok" ? loaded.data.data.areas : [];
+  const defaults = loaded.status === "ok" ? loaded.data.data.defaults : [];
 
   function update(key: string, patch: Partial<Row>) {
     setRows((current) => (current ?? []).map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -65,6 +67,23 @@ function Departments() {
     const next = row.areas.includes(area) ? row.areas.filter((a) => a !== area) : [...row.areas, area];
     // Keep the rule order so the saved list reads the same way every time.
     update(row.key, { areas: areas.map((a) => a.id).filter((id) => next.includes(id)) });
+  }
+
+  function addDefaults(list: Row[]) {
+    const { added, skipped } = loadDefaults(
+      defaults,
+      list.map((r) => r.label),
+      MAX_DEPARTMENTS - list.length,
+    );
+    setRows([...list, ...added.map((d) => ({ key: newKey(), id: null, ...d }))]);
+    setNotice(
+      added.length === 0
+        ? { kind: "error", text: "더 불러올 기본 부서가 없습니다. 같은 이름의 부서가 이미 있거나 부서 수가 최대입니다." }
+        : {
+            kind: "ok",
+            text: `기본 부서 ${added.length}개를 추가했습니다${skipped ? ` (이미 있는 ${skipped}개는 건너뜀)` : ""}. 저장해야 반영됩니다.`,
+          },
+    );
   }
 
   async function save(list: Row[]) {
@@ -119,13 +138,22 @@ function Departments() {
           title={`회사 부서 ${rows.length}개`}
           labelId="org-title"
           actions={
-            <Button
-              data-testid="org-add"
-              disabled={rows.length >= MAX_DEPARTMENTS}
-              onClick={() => setRows([...rows, { key: newKey(), id: null, label: "", areas: [], cost_visible: false }])}
-            >
-              부서 추가
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                data-testid="org-load-defaults"
+                disabled={rows.length >= MAX_DEPARTMENTS || defaults.length === 0}
+                onClick={() => addDefaults(rows)}
+              >
+                기본 부서 불러오기
+              </Button>
+              <Button
+                data-testid="org-add"
+                disabled={rows.length >= MAX_DEPARTMENTS}
+                onClick={() => setRows([...rows, { key: newKey(), id: null, label: "", areas: [], cost_visible: false }])}
+              >
+                부서 추가
+              </Button>
+            </div>
           }
         >
           {rows.length === 0 ? (
@@ -214,6 +242,53 @@ function Departments() {
           </div>
         </Panel>
       )}
+
+      {loaded.status === "ok" && <DefaultDepartments defaults={defaults} areas={areas} />}
     </>
+  );
+}
+
+/** The rule departments ("기본 부서") and the functions they receive, as the rule files say. Read only. */
+function DefaultDepartments({
+  defaults,
+  areas,
+}: {
+  defaults: readonly DefaultDepartment[];
+  areas: readonly { id: string; label: string }[];
+}) {
+  const label = (id: string) => areas.find((a) => a.id === id)?.label ?? id;
+  return (
+    <Panel title="기본 부서 목록" labelId="org-defaults-title">
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[560px] text-left text-dense" data-testid="org-defaults">
+          <thead className="border-b border-line bg-canvas text-label text-ink-muted">
+            <tr>
+              <th scope="col" className="px-4 py-2 font-semibold">부서</th>
+              <th scope="col" className="px-3 py-2 font-semibold">하는 일</th>
+              <th scope="col" className="px-3 py-2 font-semibold">받는 기능</th>
+              <th scope="col" className="px-3 py-2 font-semibold">금액 조항</th>
+            </tr>
+          </thead>
+          <tbody>
+            {defaults.map((d) => (
+              <tr key={d.id} className="border-b border-line last:border-b-0">
+                <th scope="row" className="px-4 py-2 font-semibold text-ink">{d.label}</th>
+                <td className="px-3 py-2 text-ink-muted">{d.role}</td>
+                <td className="px-3 py-2 text-ink" data-testid={`org-default-${d.id}`}>
+                  {d.receives_all ? "전체" : d.areas.map(label).join(", ") || "지정된 기능 없음"}
+                </td>
+                <td className={d.cost_visible ? "px-3 py-2 text-ink" : "px-3 py-2 text-ink-muted"}>
+                  {d.cost_visible ? "열람함" : "열람하지 않음"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="border-t border-line px-4 py-3 text-label text-ink-muted">
+        기본 부서는 data/rules/departments.yaml에, 받는 기능은 data/rules/work_areas.yaml의 departments에 있습니다.
+        &ldquo;기본 부서 불러오기&rdquo;는 이 목록을 회사 부서로 복사합니다(이름 뒤에 &ldquo;팀&rdquo;이 붙습니다).
+      </p>
+    </Panel>
   );
 }

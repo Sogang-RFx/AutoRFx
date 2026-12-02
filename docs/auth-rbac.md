@@ -15,11 +15,12 @@
 |---|---|---|---|---|---|---|
 | admin | admin | 전체 | 봄 | O | O | O |
 | sales | member | 전체 (`receives_all`) | 봄 | O | X | X |
-| purchasing, costing | member | 자기 부서 | 봄 | X | X | X |
-| development, quality, production_engineering, logistics, legal | member | 자기 부서 | 못 봄 | X | X | X |
+| purchasing, costing | member | 할당된 기능 | 봄 | X | X | X |
+| development, quality, production_engineering, logistics, legal | member | 할당된 기능 | 못 봄 | X | X | X |
 
-- 조항이 범위 안이라는 것: 계정의 부서가 그 조항의 주관 또는 참조 부서이거나, 부서가 `receives_all`이다. 부서 속성은 `data/rules/departments.yaml`에서 읽고 코드에 박지 않는다. 업로드 가능 = admin 또는 `receives_all` 부서.
-- 기능 키워드(`data/rules/work_areas.yaml`)는 룰셋 부서 계정의 범위에 쓰지 않는다. 회사 부서 계정의 범위는 기능으로 정한다(§3a).
+- 조항이 범위 안이라는 것: 부서가 `receives_all`이거나, 그 조항이 부서가 받는 **기능** 중 하나에 속한다. 조항은 원문에 기능의 키워드(`data/rules/work_areas.yaml`)가 나오면 그 기능에 속한다(여러 기능에 속할 수 있고, 하나도 안 걸리면 전체 범위만 본다). 룰셋 부서가 받는 기능은 `work_areas.yaml`의 각 기능에 적힌 `departments`로 정하고, 회사 부서는 admin이 고른다(§3a). 부서 속성은 룰 파일에서 읽고 코드에 박지 않는다. 업로드 가능 = admin 또는 `receives_all` 부서.
+- 주관·참조 부서(분류 결과)는 조항 행과 RTM에 그대로 나오지만 범위를 정하지 않는다. 요청 때 원문으로 계산하므로 기능이나 할당을 바꿔도 다시 분석하지 않는다(룰셋 지문은 바뀌므로 저장된 결과는 "오래된 결과"가 된다).
+- 판정이 키워드에 달려 있다: 키워드가 빠지면 보여야 할 조항이 자물쇠 행이 되고, 넓은 키워드는 더 많이 보이게 한다.
 - 범위 밖이거나 금액을 볼 수 없는 조항은 **자물쇠 행**이 된다: `kind, clause_id, source_doc, section_id`만. 이유는 구분하지 않는다.
 - 예외 하나: 금액 열람 부서와 admin의 사전원가(`/precost-setup`, `/precost`, `price-sheet` 경로)는 RFQ 전체를 입력으로 쓰고 그 근거를 보여준다. 부서마다 판정이 달라지지 않게 하기 위해서다. 원문 PDF는 이 예외에 들어가지 않는다.
 - 사전원가 답변 기억(`remember`)은 admin만 저장된다. 다른 계정의 `remember: true`는 오류 없이 저장하지 않는다.
@@ -94,7 +95,8 @@ class AuthStore(work_dir, *, department_ids, now=time.time):
 
 룰셋의 부서(`data/rules/departments.yaml`)는 그대로 두고, admin이 회사 고유의 부서를 더 만들 수 있다. 부서마다 **받을 기능**(`data/rules/work_areas.yaml`의 기능 18개)을 고르고, 금액 열람은 기본 꺼짐이다. 조항은 원문에 기능의 키워드가 나오면 그 기능에 속한다(여러 기능에 속할 수 있다). 요청 때 원문으로 계산하므로 다시 분석하지 않는다.
 
-- 판정이 키워드에 달려 있다: 키워드가 빠지면 회사 부서 계정에 보여야 할 조항이 자물쇠 행이 되고, 넓은 키워드는 더 많이 보이게 한다. 금액 조항은 기능과 상관없이 금액 열람 설정으로만 열린다. 룰셋 부서 계정은 지금처럼 주관·참조 부서로 정한다.
+- 범위는 룰셋 부서와 같은 방식(기능, §2)으로 정한다. 금액 조항은 기능과 상관없이 금액 열람 설정으로만 열린다.
+- "기본 부서 불러오기"(화면)는 룰셋 부서를 회사 부서로 복사한다: 이름은 `team_label`, 기능은 그 부서가 받는 기능(`receives_all`이면 18개 전부), 금액 열람은 룰셋 값. 저장해야 반영되고, 같은 이름은 건너뛴다. `GET /admin/org-departments`의 `defaults`가 그 목록이며, 화면의 "기본 부서 목록" 표도 이것으로 그린다.
 
 - 저장: `work/_org/departments.json`(`autorfx/org.py`, 통째로 교체, 원자적 쓰기). 읽지 못하면 부서가 없는 것으로 보고, 그 부서의 계정은 범위가 없어 막힌다(거부가 기본).
 - 읽기 실패는 빈 목록과 구분한다(`OrgStore.load_error`, 응답의 `load_error`). 그 상태에서 저장하면 읽지 못한 파일을 `departments.json.bad-<시각>`으로 옮긴 뒤에 쓴다.

@@ -57,7 +57,7 @@ export function AuthFrame({ children }: { children: ReactNode }) {
         </p>
         <ScopeSheet />
         <p data-particle-target="text" data-particle-tone="muted" className="max-w-112 text-body text-ink-muted">
-          내 부서가 주관하거나 참조하는 조항이 열리고, 나머지는 번호와 자물쇠만 남습니다.
+          내 부서가 받는 기능의 조항이 열리고, 나머지는 번호와 자물쇠만 남습니다.
         </p>
       </aside>
       <main className="flex flex-col justify-center px-4 py-12 md:px-8">

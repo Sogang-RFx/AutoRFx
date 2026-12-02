@@ -9,7 +9,6 @@ import { useState } from "react";
 import { AccountPanel } from "@/components/admin/account-panel";
 import { AuditLog } from "@/components/admin/audit-log";
 import { CreateAccount } from "@/components/admin/create-account";
-import { ScopeTable } from "@/components/admin/scope-table";
 import { UsersTable } from "@/components/admin/users-table";
 import { PageHeader } from "@/components/shell/page-header";
 import { ErrorState, ForbiddenState, Panel, Skeleton } from "@/components/ui/primitives";
@@ -81,7 +80,6 @@ function Accounts() {
           <CreateAccount departments={meta.departments} onCreated={reload} />
         )}
       </div>
-      <ScopeTable departments={meta.departments} note={meta.data?.assumption_note ?? null} />
       <AuditLog version={version} onReload={reload} />
     </>
   );

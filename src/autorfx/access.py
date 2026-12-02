@@ -1,11 +1,12 @@
 """Access control on data (RBAC-01..03, INV-4, INV-8; docs/auth-rbac.md §2, §4).
 
-:func:`visible_clauses` is the only place that decides which clauses an account sees: the ones routed to
-its departments or, for a company department, the ones of its functions; without cost clauses when it may
-not see cost. Every response is built from that answer,
-before it exists; nothing is filtered afterwards or on the screen. A clause that is not visible is a locked
-row with its identity only: no text, no summary, no title, no page and no reason. The same holds for
-sentences, RTM rows, consistency issues, file names and the source PDF (:mod:`autorfx.scoped_pdf`).
+:func:`visible_clauses` is the only place that decides which clauses an account sees: the ones of the
+functions its department receives (a clause belongs to every function whose keywords are in its text),
+without cost clauses when it may not see cost. Routing (lead and reference departments) no longer decides.
+Every response is built from that answer, before it exists; nothing is filtered afterwards or on the
+screen. A clause that is not visible is a locked row with its identity only: no text, no summary, no title,
+no page and no reason. The same holds for sentences, RTM rows, consistency issues, file names and the
+source PDF (:mod:`autorfx.scoped_pdf`).
 
 The department filter of the clause list narrows the visible rows. Locked rows stay under every filter,
 so it cannot reveal which department a locked clause belongs to.

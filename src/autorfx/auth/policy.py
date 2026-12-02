@@ -39,8 +39,9 @@ class Scope:
     """What an account sees. ``areas`` are rule departments; ``None`` is every clause.
 
     Otherwise a clause is seen when it is routed to one of ``areas`` or belongs to one of
-    ``functions`` (work_areas.yaml, matched on its text). A rule department sees by ``areas``,
-    a company department by ``functions``.
+    ``functions`` (work_areas.yaml, matched on its text). Departments see by ``functions``:
+    a rule department the ones work_areas.yaml assigns to it, a company department the ones it
+    picked. ``areas`` stays for scopes built by hand (tests, tools); departments leave it empty.
 
     There are no defaults: a scope that was not decided cannot be built by accident.
     """
@@ -65,9 +66,9 @@ class Placement:
     label: str
     cost_visible: bool
     areas: frozenset[str] | None
-    """Rule departments it receives; ``None`` receives every clause."""
+    """``None`` receives every clause; otherwise empty, and ``functions`` decides."""
     functions: frozenset[str]
-    """Functions it receives (a company department)."""
+    """Functions it receives: assigned in work_areas.yaml (rule department) or picked (company department)."""
 
 
 def placement_of(department: str | None, ruleset: Ruleset, org: OrgStore | None) -> Placement | None:
@@ -80,8 +81,10 @@ def placement_of(department: str | None, ruleset: Ruleset, org: OrgStore | None)
         return None
     rule = ruleset.department(department)
     if rule is not None:
-        areas = None if rule.receives_all else frozenset({rule.id})
-        return Placement(rule.label, rule.cost_visible, areas, frozenset())
+        if rule.receives_all:
+            return Placement(rule.label, rule.cost_visible, None, frozenset())
+        functions = frozenset(ruleset.work_areas.of_department(rule.id))
+        return Placement(rule.label, rule.cost_visible, frozenset(), functions)
     company = org.find(department) if org is not None else None
     if company is not None:
         return Placement(company.label, company.cost_visible, frozenset(), frozenset(company.areas))

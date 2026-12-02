@@ -337,15 +337,18 @@ def test_an_added_department_can_be_given_to_an_account_and_sets_its_scope(small
     assert saved.status_code == 200, saved.text
     assert_valid("org-departments", saved.json())
     (department,) = saved.json()["data"]["departments"]
-    assert [a["id"] for a in saved.json()["data"]["areas"]] == list(small.state.ruleset.work_areas.ids)
+    functions = list(small.state.ruleset.work_areas.ids)
+    assert [a["id"] for a in saved.json()["data"]["areas"]] == functions
+    defaults = {d["id"]: d for d in saved.json()["data"]["defaults"]}
+    assert set(defaults) == set(DEPARTMENTS) | {"sales"}
+    assert defaults["quality"]["areas"] == ["quality-system", "production-approval", "claims"]
+    assert (defaults["quality"]["team_label"], defaults["sales"]["areas"]) == ("품질팀", functions)
 
     meta = admin.get("/meta").json()
     assert_valid("meta", meta)
     listed = {d["id"]: d for d in meta["data"]["departments"]}
     assert listed[department["id"]]["areas"] == ["production-approval", "sourcing"]
     assert listed[department["id"]]["area_labels"] == ["양산 승인·공정 품질", "소재·부품 조달"]
-    quality = ["품질 시스템·인증 증빙", "양산 승인·공정 품질", "클레임·보증 이행"]
-    assert listed["quality"]["function_labels"] == quality
 
     body = {
         "username": "estimator",

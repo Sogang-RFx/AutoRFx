@@ -4,10 +4,11 @@ import {
   createProblem,
   departmentCost,
   departmentScope,
-  ruleDepartmentFunctions,
+  loadDefaults,
   toCreateRequest,
   toPatch,
   type AccountDraft,
+  type DefaultDepartment,
 } from "@/lib/rfq/admin";
 import { AdminUserCreateRequest, AdminUserPatchRequest, type AdminUser, type Department } from "@/lib/rfq/contract";
 
@@ -101,15 +102,44 @@ describe("company departments", () => {
     expect(departmentScope(rule("quality", "품질"), all)).toBe("자기 부서");
   });
 
-  it("lists the functions assigned to a rule department, or everything", () => {
-    const quality: Department = { ...rule("quality", "품질"), function_labels: ["품질 시스템·인증 증빙", "클레임·보증 이행"] };
-    expect(ruleDepartmentFunctions(quality)).toBe("품질 시스템·인증 증빙, 클레임·보증 이행");
-    expect(ruleDepartmentFunctions({ ...quality, receives_all: true })).toBe("전체");
-    expect(ruleDepartmentFunctions(rule("legal", "법무"))).toBe("지정된 기능 없음");
-  });
-
   it("names an area without a label by the department list, then by its id", () => {
     const older: Department = { ...company, areas: ["quality", "purchasing"], area_labels: undefined };
     expect(departmentScope(older, [rule("quality", "품질")])).toBe("품질, purchasing");
+  });
+});
+
+describe("loading the default departments", () => {
+  const d = (id: string, team_label: string, areas: string[], cost_visible = false): DefaultDepartment => ({
+    id,
+    label: team_label.replace(/팀$/, ""),
+    team_label,
+    role: "룰셋",
+    receives_all: false,
+    cost_visible,
+    areas,
+  });
+  const defaults = [d("quality", "품질팀", ["quality-system", "claims"]), d("costing", "원가팀", ["pricing"], true)];
+
+  it("adds each default as a company department with its functions and cost visibility", () => {
+    expect(loadDefaults(defaults, [], 30)).toEqual({
+      added: [
+        { label: "품질팀", areas: ["quality-system", "claims"], cost_visible: false },
+        { label: "원가팀", areas: ["pricing"], cost_visible: true },
+      ],
+      skipped: 0,
+    });
+  });
+
+  it("skips a name the list already has and stops at the room left", () => {
+    expect(loadDefaults(defaults, [" 품질팀 "], 30).added.map((x) => x.label)).toEqual(["원가팀"]);
+    expect(loadDefaults(defaults, [], 1)).toEqual({
+      added: [{ label: "품질팀", areas: ["quality-system", "claims"], cost_visible: false }],
+      skipped: 1,
+    });
+    expect(loadDefaults(defaults, [], 0).added).toEqual([]);
+  });
+
+  it("skips a default without functions: a company department needs one", () => {
+    expect(loadDefaults([d("legal", "법무팀", [])], [], 30)).toEqual({ added: [], skipped: 1 });
   });
 });

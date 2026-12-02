@@ -21,7 +21,7 @@ SHARED = "wurzelpand"
 COST = "vextholm"
 """In a cost-sensitive clause that is routed to quality too."""
 OWNED_HEADING = "kwondrelt"
-"""The title of a clause of one department, inherited by a child of another."""
+"""The title of a clause no limited account sees (it names no function), inherited by a child of logistics."""
 BARE_HEADING = "jesplovar"
 """A heading that belongs to no clause, above a visible child."""
 FIFTH = "96187 h"
@@ -42,22 +42,22 @@ OWNERS: dict[str, frozenset[str]] = {
     ZANDER: frozenset(),
     MOKTH: frozenset({"development"}),
     BRELF: frozenset({"quality"}),
-    CUVIN: frozenset({"production_engineering"}),
+    CUVIN: frozenset({"production_engineering", "purchasing"}),
     GHOLT: frozenset({"logistics"}),
     FYRN: frozenset({"costing"}),
     SHARED: frozenset({"logistics", "legal"}),
-    OWNED_HEADING: frozenset({"production_engineering"}),
+    OWNED_HEADING: frozenset(),
     BARE_HEADING: frozenset(),
     HUXB: frozenset({"legal"}),
-    DWELM: frozenset({"purchasing"}),
-    COST: frozenset({"costing"}),
+    DWELM: frozenset({"purchasing", "development"}),
+    COST: frozenset({"costing", "purchasing"}),
     FIFTH: frozenset({"logistics"}),
     ACTUAL_TEXT: frozenset({"development"}),
-    SHEET: frozenset({"purchasing"}),
+    SHEET: frozenset({"purchasing", "development"}),
     LAST: frozenset(),
     LAST_NAME: frozenset(),
     FIRST_NAME: frozenset(
-        {"development", "quality", "production_engineering", "costing", "logistics", "legal"}
+        {"development", "quality", "production_engineering", "purchasing", "costing", "logistics", "legal"}
     ),
     **dict.fromkeys(BEYOND_TEXT, frozenset()),
 }
@@ -96,7 +96,34 @@ ROUTING: dict[str, tuple[str, tuple[str, ...], bool]] = {
     f"d03:{SHEET}": ("purchasing", (), False),
     "d04:1.1": ("sales", (), False),
 }
-"""Lead, reference departments and cost flag per clause, as the rules must judge them."""
+"""Lead, reference departments and cost flag per clause, as the rules must judge them. Shown on the rows;
+it no longer decides who sees a clause (READERS does)."""
+
+READERS: dict[str, frozenset[str]] = {
+    "d01:0": frozenset(),
+    "d01:1.1": frozenset({"development"}),
+    "d01:1.2": frozenset({"quality"}),
+    "d01:1.3": frozenset({"production_engineering", "purchasing"}),
+    "d01:1.4": frozenset({"logistics"}),
+    "d01:1.5": frozenset({"costing", "legal"}),
+    "d01:1.6": frozenset({"legal", "logistics"}),
+    "d01:2": frozenset(),
+    "d01:2.1": frozenset({"logistics"}),
+    "d01:3.1": frozenset({"logistics"}),
+    "d02:1.1": frozenset({"legal"}),
+    "d02:1.2": frozenset({"development", "purchasing"}),
+    "d02:1.3": frozenset({"costing", "purchasing"}),
+    "d02:1.4": frozenset(),
+    "d02:1.5": frozenset(),
+    "d02:1.6": frozenset(),
+    "d02:1.7": frozenset(),
+    "d02:1.8": frozenset({"logistics"}),
+    "d02:1.9": frozenset({"development"}),
+    f"d03:{SHEET}": frozenset({"development", "purchasing"}),
+    "d04:1.1": frozenset(),
+}
+"""Limited accounts whose department receives a function the clause names (work_areas.yaml), before the
+cost rule: the clause is theirs."""
 
 MAIN = (
     f"General remarks {ZANDER} on the cover.",
@@ -211,9 +238,19 @@ class FileOf:
 FILES = (
     FileOf(
         "d01",
-        frozenset({"development", "quality", "production_engineering", "costing", "logistics", "legal"}),
+        frozenset(
+            {
+                "development",
+                "quality",
+                "production_engineering",
+                "purchasing",
+                "costing",
+                "logistics",
+                "legal",
+            }
+        ),
     ),
-    FileOf("d02", frozenset({"development", "quality", "purchasing", "costing", "logistics", "legal"})),
-    FileOf("d03", frozenset({"purchasing"})),
+    FileOf("d02", frozenset({"development", "purchasing", "costing", "logistics", "legal"})),
+    FileOf("d03", frozenset({"development", "purchasing"})),
     FileOf("d04", frozenset()),
 )

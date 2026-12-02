@@ -1,6 +1,17 @@
 /** Helpers of the account screen. The server decides; these only build requests and say what is missing. */
 import { MAX_PASSWORD, MIN_PASSWORD } from "./auth-messages";
-import type { AdminUser, AdminUserCreateRequest, AdminUserPatchRequest, AuditEntry, Department, Role } from "./contract";
+import type {
+  AdminUser,
+  AdminUserCreateRequest,
+  AdminUserPatchRequest,
+  AuditEntry,
+  Department,
+  OrgDepartmentsResponse,
+  Role,
+} from "./contract";
+
+export type DefaultDepartment = OrgDepartmentsResponse["data"]["defaults"][number];
+export type LoadedDepartment = { label: string; areas: string[]; cost_visible: boolean };
 
 export type AccountDraft = { display_name: string; role: Role; department: string };
 export type NewAccountDraft = AccountDraft & { username: string; password: string };
@@ -20,11 +31,25 @@ export const departmentScope = (d: Department, all: readonly Department[] = []):
   const label = (id: string, i: number) => d.area_labels?.[i] ?? all.find((x) => x.id === id)?.label ?? id;
   return d.areas.map(label).join(", ");
 };
-/** A rule department in the department list: everything, or the functions assigned to it. */
-export const ruleDepartmentFunctions = (d: Department): string => {
-  if (d.receives_all) return "전체";
-  return d.function_labels?.length ? d.function_labels.join(", ") : "지정된 기능 없음";
-};
+/**
+ * The default departments as new company departments, named by their team label ("품질팀"), with their functions
+ * and cost visibility. One whose name the list already has is skipped, and no more than `room` are given.
+ */
+export function loadDefaults(
+  defaults: readonly DefaultDepartment[],
+  taken: readonly string[],
+  room: number,
+): { added: LoadedDepartment[]; skipped: number } {
+  const names = new Set(taken.map((t) => t.trim().toLocaleLowerCase()));
+  const fresh = defaults.filter((d) => !names.has(d.team_label.trim().toLocaleLowerCase()) && d.areas.length > 0);
+  const added = fresh.slice(0, Math.max(0, room)).map((d) => ({
+    label: d.team_label,
+    areas: [...d.areas],
+    cost_visible: d.cost_visible,
+  }));
+  return { added, skipped: defaults.length - added.length };
+}
+
 export const departmentCost = (d: Department): string => (d.cost_visible ? "열람함" : "열람하지 않음");
 
 export function toDraft(user: AdminUser): AccountDraft {
