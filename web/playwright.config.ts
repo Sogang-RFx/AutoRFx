@@ -3,7 +3,8 @@
  *
  *   RFQ_E2E_FILES="/path/a.pdf:/path/b.xlsx" RFQ_E2E_ACCOUNTS=../ACCOUNTS.local.md pnpm test:e2e
  *
- * RFQ_E2E_ACCOUNTS is the file written by `uv run autorfx users seed`, or JSON ({"username": "password"}).
+ * RFQ_E2E_ACCOUNTS is the file written by `uv run autorfx users seed --with-departments`, or JSON ({"username": "password"}).
+ * admin must choose a new password at its first login: log in once and give the new one in a JSON file.
  * Nothing in the repository is test data: without both variables the suite is skipped and no server is
  * started. With them, the Python API runs (or is reused) on :8011 and the web app is built and served on
  * :3200. Both sides are `localhost`: on 127.0.0.1 the session cookie would belong to another site. The

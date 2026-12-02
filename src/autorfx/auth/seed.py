@@ -1,4 +1,8 @@
-"""Test accounts and the memo with their passwords (docs/auth-rbac.md §7).
+"""The first account and the memo with its password (docs/auth-rbac.md §7).
+
+Seeding makes only the administrator, who must choose a new password at the first
+login; department accounts are made by that administrator in the admin screen.
+``with_departments`` also makes one member per rule department, for development.
 
 The memo is written while the accounts are still uncommitted: when it cannot be
 written, nothing is created, so there is never an account whose password nobody
@@ -48,19 +52,39 @@ def new_password() -> str:
 
 
 def seed_accounts(
-    store: AuthStore, ruleset: Ruleset, memo_path: Path, *, web_url: str = WEB_URL
+    store: AuthStore,
+    ruleset: Ruleset,
+    memo_path: Path,
+    *,
+    with_departments: bool = False,
+    web_url: str = WEB_URL,
 ) -> tuple[UserRecord, ...]:
+    """Create the accounts that are missing: the administrator, and with ``with_departments`` one
+    member per rule department as well.
+
+    The administrator must choose a new password at the first login: the memo is a way in, not a
+    place to keep a password. Department accounts made here keep theirs (development only).
+    """
     # Seeded accounts are only ever placed in rule departments, so no company list is needed here.
-    """Create the accounts that are missing: an administrator and one member per rule department."""
-    accounts = [NewAccount(ADMIN, new_password(), "관리자", "admin", None, False)]
-    accounts += [
-        NewAccount(d.id, new_password(), d.team_label, "member", d.id, False) for d in ruleset.departments
-    ]
+    accounts = [NewAccount(ADMIN, new_password(), "관리자", "admin", None, True)]
+    if with_departments:
+        accounts += [
+            NewAccount(d.id, new_password(), d.team_label, "member", d.id, False) for d in ruleset.departments
+        ]
+
+    def section(created: Sequence[NewAccount]) -> str:
+        # Notes go above the table, whose cells stay as tools read them (web/tests/e2e-real/accounts.ts).
+        notes = []
+        changing = [a.username for a in created if a.must_change]
+        if changing:
+            notes.append(f"{', '.join(changing)}: 처음 로그인할 때 새 비밀번호를 정해야 합니다.")
+        if not with_departments:
+            notes.append(f"부서 계정은 admin으로 로그인한 뒤 관리자 화면에서 만듭니다: {web_url}/admin")
+        return _section("계정", created, ruleset, None, web_url, notes=notes)
+
     return _with_memo(
         memo_path,
-        lambda write: store.create_missing(
-            accounts, before_commit=lambda created: write(_section("계정", created, ruleset, None, web_url))
-        ),
+        lambda write: store.create_missing(accounts, before_commit=lambda created: write(section(created))),
     )
 
 
@@ -138,14 +162,22 @@ def _separator(memo: BinaryIO, size: int) -> bytes:
 
 
 def _section(
-    title: str, accounts: Sequence[NewAccount], ruleset: Ruleset, org: OrgStore | None, web_url: str
+    title: str,
+    accounts: Sequence[NewAccount],
+    ruleset: Ruleset,
+    org: OrgStore | None,
+    web_url: str,
+    *,
+    notes: Sequence[str] = (),
 ) -> str:
     rows = "".join(_row(account, ruleset, org) for account in accounts)
     when = datetime.now().strftime("%Y-%m-%d %H:%M")
+    extra = "".join(f"- {note}\n" for note in notes)
     return (
         f"## AutoRFx {title} ({when})\n\n"
         f"- 화면 주소: {web_url}\n"
-        "- 이 파일은 git에 올리지 않습니다 (저장소가 공개입니다).\n\n"
+        "- 이 파일은 git에 올리지 않습니다 (저장소가 공개입니다).\n"
+        f"{extra}\n"
         f"{HEADER}{rows}"
     )
 

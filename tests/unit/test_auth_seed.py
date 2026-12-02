@@ -28,8 +28,13 @@ def open_store(folder: Path):  # type: ignore[no-untyped-def]
     return store_module().AuthStore(folder, department_ids=DEPARTMENTS)
 
 
-def seed(store, ruleset: Ruleset, memo: Path):  # type: ignore[no-untyped-def]
-    return import_module("autorfx.auth.seed").seed_accounts(store, ruleset, memo)
+def seed(store, ruleset: Ruleset, memo: Path, **options: object):  # type: ignore[no-untyped-def]
+    return import_module("autorfx.auth.seed").seed_accounts(store, ruleset, memo, **options)
+
+
+def seed_all(store, ruleset: Ruleset, memo: Path):  # type: ignore[no-untyped-def]
+    """The development seeding: the administrator and one account per rule department."""
+    return seed(store, ruleset, memo, with_departments=True)
 
 
 def passwords_in(memo: Path) -> dict[str, list[str]]:
@@ -58,22 +63,45 @@ def working(store, memo: Path) -> dict[str, list[str]]:  # type: ignore[no-untyp
     return out
 
 
-def test_one_account_per_department_and_one_administrator(tmp_path: Path, ruleset: Ruleset):
-    """auth-rbac §7: the user name is the department id; nobody is asked to change the password."""
+def test_seeding_makes_only_the_administrator_who_must_change_the_password(tmp_path: Path, ruleset: Ruleset):
+    """auth-rbac §7: department accounts are made by the administrator in the admin screen."""
+    store, memo = open_store(tmp_path / "work"), tmp_path / "ACCOUNTS.local.md"
+    (admin,) = seed(store, ruleset, memo)
+    assert (admin.username, admin.role, admin.department) == ("admin", "admin", None)
+    assert admin.must_change_password and not admin.disabled
+    assert [u.username for u in store.list_users()] == ["admin"]
+    text = memo.read_text(encoding="utf-8")
+    assert "admin: 처음 로그인할 때 새 비밀번호를 정해야 합니다." in text and "/admin" in text
+    assert set(working(store, memo)) == {"admin"}
+
+
+def test_with_departments_one_account_per_department_as_well(tmp_path: Path, ruleset: Ruleset):
+    """auth-rbac §7 (development): the user name is the department id; only admin must change."""
     store = open_store(tmp_path / "work")
-    seed(store, ruleset, tmp_path / "ACCOUNTS.local.md")
+    seed_all(store, ruleset, tmp_path / "ACCOUNTS.local.md")
     users = {u.username: u for u in store.list_users()}
     assert set(users) == set(ACCOUNTS) and len(users) == 9
     assert (users["admin"].role, users["admin"].department) == ("admin", None)
+    assert users["admin"].must_change_password
     for name in DEPARTMENTS:
         assert (users[name].role, users[name].department) == ("member", name)
-    assert not any(u.must_change_password or u.disabled for u in users.values())
+        assert not users[name].must_change_password
+    assert not any(u.disabled for u in users.values())
+
+
+def test_departments_can_be_added_after_the_administrator(tmp_path: Path, ruleset: Ruleset):
+    """Seeding first without and later with departments adds only the department accounts."""
+    store, memo = open_store(tmp_path / "work"), tmp_path / "ACCOUNTS.local.md"
+    seed(store, ruleset, memo)
+    created = seed_all(store, ruleset, memo)
+    assert sorted(u.username for u in created) == sorted(DEPARTMENTS)
+    assert {name: len(v) for name, v in passwords_in(memo).items()} == dict.fromkeys(ACCOUNTS, 1)
 
 
 def test_the_memo_has_one_password_per_account_that_logs_in(tmp_path: Path, ruleset: Ruleset):
     """auth-rbac §7: random passwords, all different, in a file only its owner can read."""
     store, memo = open_store(tmp_path / "work"), tmp_path / "ACCOUNTS.local.md"
-    seed(store, ruleset, memo)
+    seed_all(store, ruleset, memo)
     found = working(store, memo)
     assert set(found) == set(ACCOUNTS) and all(len(v) == 1 for v in found.values()), found.keys()
     assert len({v[0] for v in found.values()}) == 9
@@ -86,7 +114,7 @@ def test_passwords_differ_between_installations(tmp_path: Path, ruleset: Ruleset
     memos = []
     for number in range(2):
         memos.append(tmp_path / f"{number}.md")
-        seed(open_store(tmp_path / str(number)), ruleset, memos[-1])
+        seed_all(open_store(tmp_path / str(number)), ruleset, memos[-1])
     one, two = (passwords_in(m) for m in memos)
     assert not {p for v in one.values() for p in v} & {p for v in two.values() for p in v}
 
@@ -94,11 +122,11 @@ def test_passwords_differ_between_installations(tmp_path: Path, ruleset: Ruleset
 def test_seeding_again_changes_nothing(tmp_path: Path, ruleset: Ruleset):
     """auth-rbac §7: existing accounts are not touched, and no second password is written for them."""
     store, memo = open_store(tmp_path / "work"), tmp_path / "ACCOUNTS.local.md"
-    seed(store, ruleset, memo)
+    seed_all(store, ruleset, memo)
     before = memo.read_bytes()
     quality = next(u for u in store.list_users() if u.username == "quality")
     store.set_password(quality.id, "changed by hand 1", must_change=False)
-    seed(store, ruleset, memo)
+    seed_all(store, ruleset, memo)
     assert store.authenticate("quality", "changed by hand 1", "10.0.0.1").id == quality.id
     assert memo.read_bytes() == before and len(store.list_users()) == 9
 
@@ -117,7 +145,7 @@ def test_only_the_missing_accounts_are_created_and_appended(tmp_path: Path, rule
         )
     memo.write_text("my notes stay\n", encoding="utf-8")
     memo.chmod(0o644)
-    seed(store, ruleset, memo)
+    seed_all(store, ruleset, memo)
     assert memo.read_text(encoding="utf-8").startswith("my notes stay\n")
     assert set(working(store, memo)) == set(ACCOUNTS) - {"admin", "quality"}
     assert store.authenticate("quality", "my own password quality", "10.0.0.1")
@@ -158,7 +186,7 @@ SEED_SCRIPT = textwrap.dedent(
     ready.touch()
     while not go.exists():
         time.sleep(0.005)
-    seed_accounts(store, ruleset, memo)
+    seed_accounts(store, ruleset, memo, with_departments=True)
     """
 )
 
@@ -277,16 +305,28 @@ def test_a_reset_works_for_an_account_in_a_company_department(
         store.authenticate("estimator", "my own password", "10.0.0.2")
 
 
-def test_seeding_from_the_command_line_creates_the_accounts(
+def test_seeding_from_the_command_line_creates_the_administrator(
     data_dir: Path, capsys: pytest.CaptureFixture[str]
 ):
-    """auth-rbac §7: ``users seed``; the passwords go to the memo, not to the terminal."""
+    """auth-rbac §7: ``users seed``; only admin, the password goes to the memo, not to the terminal."""
     assert run_cli("users", "seed") == 0
     out = capsys.readouterr()
     store = open_store(data_dir / "work")
-    assert len(store.list_users()) == 9
+    assert [u.username for u in store.list_users()] == ["admin"]
     memos = list(data_dir.parent.rglob("ACCOUNTS.local.md"))
     assert len(memos) == 1, "the memo is written where the command runs"
-    found = working(store, memos[0])
+    (password,) = working(store, memos[0])["admin"]
+    assert password not in out.out + out.err
+    assert "/admin" in out.out, "the terminal says where department accounts are made"
+
+
+def test_seeding_with_departments_from_the_command_line(data_dir: Path, capsys: pytest.CaptureFixture[str]):
+    """auth-rbac §7: ``users seed --with-departments``; the passwords go to the memo, not to the terminal."""
+    assert run_cli("users", "seed", "--with-departments") == 0
+    out = capsys.readouterr()
+    store = open_store(data_dir / "work")
+    assert len(store.list_users()) == 9
+    (memo,) = data_dir.parent.rglob("ACCOUNTS.local.md")
+    found = working(store, memo)
     assert set(found) == set(ACCOUNTS)
     assert not any(v[0] in out.out + out.err for v in found.values())

@@ -49,7 +49,7 @@ class AuthStore(work_dir, *, department_ids, now=time.time):
     secret() -> bytes                                # 불투명 id용 HMAC 키
 # autorfx/auth/passwords.py  scrypt(n=2**15,r=8,p=3,maxmem 명시), 파라미터를 해시와 함께 저장. 8~128자
 # autorfx/auth/audit.py      work/_auth/audit.jsonl 추가 전용. 비밀번호·토큰·RFQ 본문·질문 문장은 적지 않는다
-# autorfx/auth/seed.py       seed_accounts(store, ruleset, memo_path)
+# autorfx/auth/seed.py       seed_accounts(store, ruleset, memo_path, *, with_departments=False)
 ```
 
 - 세션: 토큰 `secrets.token_urlsafe(32)`, 저장은 sha256. 수명 12시간(`AUTORFX_SESSION_HOURS`). 요청마다 계정 행을 다시 읽어 비활성화와 부서 변경이 바로 듣는다.
@@ -147,7 +147,7 @@ class AuthStore(work_dir, *, department_ids, now=time.time):
 
 ## 7. 계정 만들기
 
-`uv run autorfx users seed`: 없는 계정만 만든다(admin + 룰셋 부서마다 하나, 아이디 = 부서 id, 시드 계정은 `must_change_password=false`). 무작위 비밀번호를 `ACCOUNTS.local.md`(git 제외, 0600)에 쓴다. 이미 있는 계정은 건드리지 않고, 메모가 있으면 새 계정만 덧붙인다. 메모에 쓰지 못하면 계정을 만들지 않는다. `users list`, `users reset <아이디>`도 있다.
+`uv run autorfx users seed`: 첫 관리자 계정 `admin` 하나만 만든다(`must_change_password=true`, 첫 로그인에서 새 비밀번호를 정한다). 부서 계정은 admin이 관리자 화면(`/admin`)에서 만든다. 개발용으로 `--with-departments`를 주면 룰셋 부서마다 계정도 하나씩 만든다(아이디 = 부서 id, 이 계정들은 `must_change_password=false`). 무작위 비밀번호를 `ACCOUNTS.local.md`(git 제외, 0600)에 쓴다. 이미 있는 계정은 건드리지 않고, 메모가 있으면 새 계정만 덧붙인다. 메모에 쓰지 못하면 계정을 만들지 않는다. `users list`, `users reset <아이디>`도 있다.
 
 ## 8. 남는 한계
 

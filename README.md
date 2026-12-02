@@ -45,7 +45,9 @@ uv run autorfx samples          # data/raw/dev/ 아래의 개발용 RFQ 목록 (
 uv run autorfx analyze --sample <id>
 uv run autorfx analyze path/to/rfq.pdf path/to/annex.xlsx
 
-uv run autorfx users seed       # 관리자 + 부서별 기본 계정 생성 (비밀번호는 ACCOUNTS.local.md에 저장, git 제외)
+uv run autorfx users seed       # 첫 관리자(admin)만 생성. 비밀번호는 ACCOUNTS.local.md(git 제외), 첫 로그인 때 변경
+                                #   부서 계정은 admin으로 로그인해 /admin 에서 만든다
+uv run autorfx users seed --with-departments   # 개발용: 부서별 기본 계정도 함께 생성
 uv run autorfx users list       # 계정 목록 확인
 uv run autorfx users reset <id> # 비밀번호 초기화
 

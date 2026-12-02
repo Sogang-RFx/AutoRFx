@@ -281,7 +281,9 @@ def _users_seed(args: argparse.Namespace) -> int:
     """Create the missing accounts. The passwords go to the memo and never to the terminal."""
     settings, ruleset, _, store, audit = _accounts()
     memo = _memo(args)
-    created = seed_accounts(store, ruleset, memo, web_url=_web_url(settings))
+    created = seed_accounts(
+        store, ruleset, memo, with_departments=args.with_departments, web_url=_web_url(settings)
+    )
     for user in created:
         audit.record("user_create", actor=None, target=user.username, detail="cli seed")
     if not created:
@@ -289,6 +291,11 @@ def _users_seed(args: argparse.Namespace) -> int:
         return 0
     names = ", ".join(user.username for user in created)
     sys.stdout.write(f"계정 {len(created)}개를 만들었습니다: {names}\n비밀번호: {memo}\n")
+    if not args.with_departments:
+        admin_page = f"{_web_url(settings)}/admin"
+        sys.stdout.write(
+            f"admin으로 로그인해 새 비밀번호를 정한 뒤, 부서 계정은 {admin_page} 에서 만드세요.\n"
+        )
     return 0
 
 
@@ -314,8 +321,13 @@ def _add_users(commands: argparse._SubParsersAction) -> None:
         dest="users_command", required=True
     )
     memo_help = "비밀번호를 적을 파일 (기본: 저장소 루트의 ACCOUNTS.local.md, git 제외)"
-    seed = users.add_parser("seed", help="없는 계정만 만든다 (admin과 부서마다 하나)")
+    seed = users.add_parser("seed", help="첫 관리자 계정(admin)을 만든다. 이미 있으면 바꾸지 않는다")
     seed.add_argument("--memo", help=memo_help)
+    seed.add_argument(
+        "--with-departments",
+        action="store_true",
+        help="개발용: 룰셋 부서마다 계정도 하나씩 만든다 (아이디 = 부서 id)",
+    )
     seed.set_defaults(run=_users_seed)
     users.add_parser("list", help="계정을 나열한다").set_defaults(run=_users_list)
     reset = users.add_parser("reset", help="비밀번호를 새로 정하고 로그인을 모두 끊는다")
