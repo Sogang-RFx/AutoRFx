@@ -93,7 +93,11 @@ describe("function view filter", () => {
     { id: "quality-system", label: "품질 시스템·인증 증빙" },
     { id: "contract", label: "계약 조건·책임" },
   ];
-  const clause = (id: string, work_areas?: string[]) => ({ ...(row(id, "legal") as object), work_areas }) as RtmRow;
+  type VisibleRow = Extract<RtmRow, { kind: "clause" }> & { work_areas?: string[] };
+  const clause = (id: string, work_areas?: string[]): VisibleRow => ({
+    ...(row(id, "legal") as Extract<RtmRow, { kind: "clause" }>),
+    work_areas,
+  });
   const items = [clause("1", ["quality-system", "packaging"]), clause("2", ["packaging"]), clause("3"), locked("4")];
 
   it("offers only functions of visible clauses, in catalog order", () => {
