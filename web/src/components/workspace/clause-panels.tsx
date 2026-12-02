@@ -10,14 +10,13 @@ import { useState } from "react";
 import type { KeyboardEvent } from "react";
 import type { ClauseItem, Department, Locus, ProvenanceMap, VisibleClause } from "@/lib/rfq/contract";
 import { fileName, fileTag, usePackageFiles } from "@/lib/rfq/package-context";
-import { functionOptions, functionsOf, inFunction, scopeLine } from "@/lib/rfq/scope";
+import { companyOptions, functionsOf, inCompanyDepartment, scopeLine } from "@/lib/rfq/scope";
 import { useViewer } from "@/lib/rfq/session";
 import { noTranslationMessage } from "@/lib/rfq/translation";
 import { useMeta, type FunctionInfo } from "@/lib/rfq/use-meta";
 import { IconClose, IconLock, IconWarn } from "../ui/icons";
 import {
   CitationChip,
-  DepartmentChips,
   EmptyState,
   ErrorState,
   FunctionChips,
@@ -51,10 +50,12 @@ type ListProps = {
   error: string | null;
   clauses: ClauseItem[];
   provenance?: ProvenanceMap;
-  /** Functions: labels of the chips, and the view filter (those of visible clauses only). */
+  /** Labels of the function chips. */
   functions: FunctionInfo[];
-  fn: string | null;
-  onFunction: (f: string | null) => void;
+  /** Company departments make the view filter (those with a visible clause only); rule ones are left out. */
+  departments: Department[];
+  department: string | null;
+  onDepartment: (d: string | null) => void;
   selected: string | null;
   onSelect: (clauseId: string) => void;
   className?: string;
@@ -66,8 +67,9 @@ export function ClauseList({
   clauses,
   provenance,
   functions,
-  fn,
-  onFunction,
+  departments,
+  department,
+  onDepartment,
   selected,
   onSelect,
   className,
@@ -76,11 +78,11 @@ export function ClauseList({
   const files = usePackageFiles();
   const multiFile = files.length > 1;
   const fnLabel = (id: string) => functions.find((f) => f.id === id)?.label ?? id;
-  const options = functionOptions(clauses, functions);
-  const active = options.find((f) => f.id === fn) ?? null;
+  const options = companyOptions(clauses, departments);
+  const active = options.find((d) => d.id === department) ?? null;
 
   // Lock rows stay in every view: the filter must not tell whose clause a lock is.
-  const shown = clauses.filter((c) => inFunction(c, active?.id ?? null));
+  const shown = clauses.filter((c) => inCompanyDepartment(c, active));
   const visible = shown.filter((c): c is VisibleClause => c.kind === "clause");
   const redFlags = visible.filter((c) => c.red_flag).length;
   const unverified = visible.filter((c) => c.summary.citation_status === "unverified").length;
@@ -107,7 +109,7 @@ export function ClauseList({
     );
 
   return (
-    <Panel title="기능별 조항" provenance={provenance} labelId="clauses-title" className={className} bodyClassName="flex flex-col">
+    <Panel title="부서별 조항" provenance={provenance} labelId="clauses-title" className={className} bodyClassName="flex flex-col">
       {status === "ok" && (
         <p className="border-b border-line px-4 py-2 text-label font-semibold text-ink tabular" data-testid="scope-line">
           {scopeLine(viewer, clauses)}
@@ -116,14 +118,14 @@ export function ClauseList({
       {options.length > 0 && (
         <div className="flex items-center gap-2 border-b border-line px-4 py-2">
           <span id="view-filter" className="shrink-0 text-label text-ink-muted">
-            보기: 기능
+            보기: 부서
           </span>
-          <div className="flex gap-1 overflow-x-auto p-0.5" role="group" aria-labelledby="view-filter" data-testid="function-filter">
-            {[{ id: "", label: "전체" }, ...options].map((f) => {
-              const isOn = (active?.id ?? "") === f.id;
+          <div className="flex gap-1 overflow-x-auto p-0.5" role="group" aria-labelledby="view-filter" data-testid="department-filter">
+            {[{ id: "", label: "전체" }, ...options].map((d) => {
+              const isOn = (active?.id ?? "") === d.id;
               return (
-                <button key={f.id || "all"} type="button" aria-pressed={isOn} onClick={() => onFunction(f.id || null)} className={pill(isOn)}>
-                  {f.label}
+                <button key={d.id || "all"} type="button" aria-pressed={isOn} onClick={() => onDepartment(d.id || null)} className={pill(isOn)}>
+                  {d.label}
                 </button>
               );
             })}
@@ -237,8 +239,6 @@ export function ClauseList({
 type DetailProps = {
   clause: ClauseItem | null;
   provenance?: ProvenanceMap;
-  /** Labels of the classified departments, shown under the functions. */
-  departments: Department[];
   functions: FunctionInfo[];
   target: Locus | null;
   onCite: (l: Locus) => void;
@@ -251,7 +251,6 @@ type DetailProps = {
 export function ClauseDetail({
   clause,
   provenance,
-  departments,
   functions,
   target,
   onCite,
@@ -263,7 +262,6 @@ export function ClauseDetail({
   const locusLabel = useLocusLabel();
   const { engines } = useMeta();
   const [showTranslation, setShowTranslation] = useState(true);
-  const deptLabel = (id: string) => departments.find((d) => d.id === id)?.label ?? id;
   const fnLabel = (id: string) => functions.find((f) => f.id === id)?.label ?? id;
 
   const closeButton = onClose && (
@@ -327,10 +325,7 @@ export function ClauseDetail({
             <span className="text-label text-ink-muted">기능</span>
             <FunctionChips ids={functionsOf(clause)} label={fnLabel} max={18} />
           </div>
-          <div className="flex flex-col gap-1 text-label text-ink-muted" data-testid="clause-routing">
-            <span>분류 부서 (열람 범위와는 별개)</span>
-            <DepartmentChips primary={clause.primary_department} refs={clause.reference_departments} label={deptLabel} maxRefs={8} />
-          </div>
+
           {files.length > 1 && (
             <p className="text-label text-ink-muted" data-testid="clause-file">
               {fileTag(files, clause.source_doc)} · {fileName(files, clause.source_doc)}

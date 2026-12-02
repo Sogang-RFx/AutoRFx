@@ -343,6 +343,7 @@ def test_an_added_department_can_be_given_to_an_account_and_sets_its_scope(small
     assert set(defaults) == set(DEPARTMENTS) | {"sales"}
     assert defaults["quality"]["areas"] == ["quality-system", "production-approval", "claims"]
     assert (defaults["quality"]["team_label"], defaults["sales"]["areas"]) == ("품질팀", functions)
+    assert (defaults["sales"]["can_upload"], defaults["quality"]["can_upload"]) == (True, False)
 
     meta = admin.get("/meta").json()
     assert_valid("meta", meta)

@@ -116,24 +116,33 @@ describe("loading the default departments", () => {
     role: "룰셋",
     receives_all: false,
     cost_visible,
+    can_upload: false,
     areas,
   });
+  const restricted = { receives_all: false, can_upload: false };
   const defaults = [d("quality", "품질팀", ["quality-system", "claims"]), d("costing", "원가팀", ["pricing"], true)];
 
   it("adds each default as a company department with its functions and cost visibility", () => {
     expect(loadDefaults(defaults, [], 30)).toEqual({
       added: [
-        { label: "품질팀", areas: ["quality-system", "claims"], cost_visible: false },
-        { label: "원가팀", areas: ["pricing"], cost_visible: true },
+        { label: "품질팀", areas: ["quality-system", "claims"], cost_visible: false, ...restricted },
+        { label: "원가팀", areas: ["pricing"], cost_visible: true, ...restricted },
       ],
       skipped: 0,
     });
   });
 
+  it("gives the department that receives every RFQ every clause and uploads", () => {
+    const sales = { ...d("sales", "영업팀", ["bidding", "pricing"], true), receives_all: true, can_upload: true };
+    expect(loadDefaults([sales], [], 30).added).toEqual([
+      { label: "영업팀", areas: ["bidding", "pricing"], cost_visible: true, receives_all: true, can_upload: true },
+    ]);
+  });
+
   it("skips a name the list already has and stops at the room left", () => {
     expect(loadDefaults(defaults, [" 품질팀 "], 30).added.map((x) => x.label)).toEqual(["원가팀"]);
     expect(loadDefaults(defaults, [], 1)).toEqual({
-      added: [{ label: "품질팀", areas: ["quality-system", "claims"], cost_visible: false }],
+      added: [{ label: "품질팀", areas: ["quality-system", "claims"], cost_visible: false, ...restricted }],
       skipped: 1,
     });
     expect(loadDefaults(defaults, [], 0).added).toEqual([]);

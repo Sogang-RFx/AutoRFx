@@ -2,6 +2,7 @@
 import { useId } from "react";
 import { ROLE_LABEL, departmentCost, departmentScope, type AccountDraft } from "@/lib/rfq/admin";
 import type { Department, Role } from "@/lib/rfq/contract";
+import { isCompanyDepartment } from "@/lib/rfq/scope";
 import { TextField, controlClass } from "../ui/primitives";
 
 type Props = { draft: AccountDraft; departments: Department[]; onChange: (patch: Partial<AccountDraft>) => void };
@@ -56,11 +57,17 @@ export function RoleFields({ draft, departments, onChange }: Props) {
             className={controlClass}
           >
             <option value="">{isAdmin ? "없음" : "고르세요"}</option>
-            {departments.map((d) => (
+            {/* Accounts go into company departments; the rule departments are only a template to load. */}
+            {departments.filter(isCompanyDepartment).map((d) => (
               <option key={d.id} value={d.id}>
                 {d.label}
               </option>
             ))}
+            {department && !isCompanyDepartment(department) && (
+              <option value={department.id} disabled>
+                {department.label} (기본 부서 · 더 이상 지정할 수 없음)
+              </option>
+            )}
           </select>
         </div>
       </div>

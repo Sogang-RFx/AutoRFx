@@ -7,12 +7,15 @@ import type { Department, RtmRow } from "@/lib/rfq/contract";
 import { departmentBrief, exportNote, rtmCsv } from "@/lib/rfq/export";
 import {
   LOCKED_CLAUSE,
+  companyOptions,
   departmentOptions,
   departmentRole,
   functionOptions,
   functionsOf,
+  inCompanyDepartment,
   inDepartment,
   inFunction,
+  isCompanyDepartment,
   isCostVisible,
   scopeLine,
   scopeName,
@@ -115,6 +118,44 @@ describe("function view filter", () => {
     expect(items.filter((r) => inFunction(r, "packaging")).map((r) => r.clause_id)).toEqual(["1", "2", "4"]);
     expect(items.filter((r) => inFunction(r, "quality-system")).map((r) => r.clause_id)).toEqual(["1", "4"]);
     expect(items.filter((r) => inFunction(r, null))).toHaveLength(4);
+  });
+});
+
+describe("company department view filter", () => {
+  type VisibleRow = Extract<RtmRow, { kind: "clause" }> & { work_areas?: string[] };
+  const clause = (id: string, work_areas?: string[]): VisibleRow => ({
+    ...(row(id, "legal") as Extract<RtmRow, { kind: "clause" }>),
+    work_areas,
+  });
+  const company = (id: string, areas: string[], receives_all = false): Department => ({
+    id,
+    label: id,
+    role: "회사 부서",
+    receives_all,
+    cost_visible: false,
+    areas,
+  });
+  const packing = company("org-000000000001", ["packaging"]);
+  const legalTeam = company("org-000000000002", ["contract"]);
+  const everyone = company("org-000000000003", [], true);
+  const items = [clause("1", ["quality-system", "packaging"]), clause("2", ["packaging"]), clause("3"), locked("4")];
+
+  it("tells company departments from the rule ones, which are only a template", () => {
+    expect(isCompanyDepartment(packing)).toBe(true);
+    expect(isCompanyDepartment(DEPARTMENTS[1])).toBe(false);
+  });
+
+  it("keeps the clauses of the department's functions, all for one that receives every clause, and locks", () => {
+    expect(items.filter((r) => inCompanyDepartment(r, packing)).map((r) => r.clause_id)).toEqual(["1", "2", "4"]);
+    expect(items.filter((r) => inCompanyDepartment(r, legalTeam)).map((r) => r.clause_id)).toEqual(["4"]);
+    expect(items.filter((r) => inCompanyDepartment(r, everyone))).toHaveLength(4);
+    expect(items.filter((r) => inCompanyDepartment(r, null))).toHaveLength(4);
+  });
+
+  it("offers only company departments with a clause the account may see", () => {
+    const all = [...DEPARTMENTS, packing, legalTeam, everyone];
+    expect(companyOptions(items, all).map((d) => d.id)).toEqual([packing.id, everyone.id]);
+    expect(companyOptions([locked("4")], all)).toEqual([]);
   });
 });
 

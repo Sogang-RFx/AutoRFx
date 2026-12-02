@@ -330,6 +330,7 @@ def _org_payload(state: AppState) -> dict:
             "role": d.role,
             "receives_all": d.receives_all,
             "cost_visible": d.cost_visible,
+            "can_upload": d.receives_all,
             "areas": list(functions.ids if d.receives_all else functions.of_department(d.id)),
         }
         for d in state.ruleset.departments
@@ -374,6 +375,11 @@ def save_org_departments(body: OrgBody, admin: AdminViewer, state: State) -> dic
         saved = state.org.replace([d.model_dump() for d in body.departments], check=keep_every_account_placed)
     except OrgError as exc:
         raise ApiError(400, "invalid_request", str(exc)) from exc
-    detail = f"departments={len(saved)} " + ",".join(f"{d.label}:{'+'.join(d.areas)}" for d in saved)
+
+    def described(d: OrgDepartment) -> str:
+        scope = "upload" if d.can_upload else "all" if d.receives_all else "+".join(d.areas)
+        return f"{d.label}:{scope}{':cost' if d.cost_visible else ''}"
+
+    detail = f"departments={len(saved)} " + ",".join(described(d) for d in saved)
     state.audit.record("org_departments_save", actor=admin.username, detail=detail[:200])
     return _org_payload(state)

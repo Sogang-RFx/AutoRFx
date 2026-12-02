@@ -22,7 +22,6 @@
                 "maxLength": 40
               },
               "areas": {
-                "minItems": 1,
                 "type": "array",
                 "items": {
                   "type": "string"
@@ -30,13 +29,21 @@
               },
               "cost_visible": {
                 "type": "boolean"
+              },
+              "receives_all": {
+                "type": "boolean"
+              },
+              "can_upload": {
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "label",
               "areas",
-              "cost_visible"
+              "cost_visible",
+              "receives_all",
+              "can_upload"
             ],
             "additionalProperties": false
           }
@@ -83,6 +90,9 @@
               "cost_visible": {
                 "type": "boolean"
               },
+              "can_upload": {
+                "type": "boolean"
+              },
               "areas": {
                 "type": "array",
                 "items": {
@@ -97,6 +107,7 @@
               "role",
               "receives_all",
               "cost_visible",
+              "can_upload",
               "areas"
             ],
             "additionalProperties": false

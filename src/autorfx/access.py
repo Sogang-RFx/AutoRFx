@@ -279,6 +279,7 @@ def rtm_rows(
                 "sentence_index": position.sentence_index,
                 "anchor": position.anchor,
                 "citation_status": analysis.summary.citation_status,
+                "work_areas": matching_areas(ruleset.work_areas, clause.text),
             }
         )
     return rows

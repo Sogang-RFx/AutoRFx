@@ -1,19 +1,31 @@
 "use client";
 /**
- * RTM table (TASKS S013, SPEC §14, US2): lead and reference departments, file,
- * filters, sort, exports (server Excel, CSV, per-department brief) for the account's scope.
+ * RTM table (TASKS S013, SPEC §14, US2): functions, file, filters (company departments), sort, exports
+ * (server Excel, CSV, per-department brief) for the account's scope.
  * Each row links to its clause in the workspace.
  */
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { IconDownload, IconLock, IconWarn } from "@/components/ui/icons";
-import { Button, EmptyState, ErrorState, FormMessage, Panel, PriorityChip, RedFlagChip, Skeleton, cx, formatLocus } from "@/components/ui/primitives";
+import {
+  Button,
+  EmptyState,
+  ErrorState,
+  FormMessage,
+  FunctionChips,
+  Panel,
+  PriorityChip,
+  RedFlagChip,
+  Skeleton,
+  cx,
+  formatLocus,
+} from "@/components/ui/primitives";
 import type { Priority, RtmRow, VisibleClause } from "@/lib/rfq/contract";
 import { departmentBrief, download, exportName, exportNote, rtmCsv } from "@/lib/rfq/export";
 import { fileName, fileTag, usePackageFiles } from "@/lib/rfq/package-context";
 import { describeError, rfqApi } from "@/lib/rfq/provider";
-import { LOCKED_CLAUSE, departmentOptions, inDepartment, scopeLine, scopeName } from "@/lib/rfq/scope";
+import { LOCKED_CLAUSE, companyOptions, functionsOf, inCompanyDepartment, scopeLine, scopeName } from "@/lib/rfq/scope";
 import { useViewer } from "@/lib/rfq/session";
 import { useMeta } from "@/lib/rfq/use-meta";
 import { useResource } from "@/lib/rfq/use-resource";
@@ -25,7 +37,8 @@ export default function RtmPage() {
   const { id } = useParams<{ id: string }>();
   const rfqId = decodeURIComponent(id);
   const viewer = useViewer();
-  const { departments, departmentLabel: deptLabel, engines } = useMeta();
+  const { departments, functions, departmentLabel: deptLabel, engines } = useMeta();
+  const fnLabel = (f: string) => functions.find((x) => x.id === f)?.label ?? f;
   const files = usePackageFiles();
   const [department, setDepartment] = useState<string>("");
   const [onlyRedFlags, setOnlyRedFlags] = useState(false);
@@ -40,7 +53,9 @@ export default function RtmPage() {
   const note = exportNote(engines, scopeName(viewer));
 
   const rows = useMemo(() => {
-    const filtered = all.filter((r) => inDepartment(r, dept) && (!onlyRedFlags || (r.kind === "clause" && r.red_flag !== null)));
+    const filtered = all.filter(
+      (r) => inCompanyDepartment(r, dept) && (!onlyRedFlags || (r.kind === "clause" && r.red_flag !== null)),
+    );
     if (sort === "section") return filtered;
     const rank = (r: RtmRow) => (r.kind === "clause" ? PRIORITY_ORDER[r.priority] : 9);
     return [...filtered].sort((a, b) => rank(a) - rank(b));
@@ -66,7 +81,7 @@ export default function RtmPage() {
 
   async function exportBrief() {
     const res = await rfqApi.clauses(rfqId);
-    const items = res.data.clauses.filter((c) => inDepartment(c, dept));
+    const items = res.data.clauses.filter((c) => inCompanyDepartment(c, dept));
     const visible = items.filter((c): c is VisibleClause => c.kind === "clause");
     const masked = items.filter((c) => c.kind === "masked").map((c) => c.clause_id);
     const name = dept ? dept.label : "전체 부서";
@@ -85,7 +100,7 @@ export default function RtmPage() {
         <div className="min-w-0 flex-1 basis-72">
           <h1 className="text-title font-semibold text-ink">요구사항 추적표 (RTM)</h1>
           <p className="text-body text-ink-muted">
-            조항마다 파일, 주관·참조 부서, 요건 강도, 독소조항, 원문 위치를 한 줄로 봅니다.
+            조항마다 파일, 기능, 요건 강도, 독소조항, 원문 위치를 한 줄로 봅니다.
           </p>
           {rtm.status === "ok" && (
             <p className="text-label font-semibold text-ink tabular" data-testid="scope-line">
@@ -135,7 +150,7 @@ export default function RtmPage() {
               보기: 부서
               <select value={department} onChange={(e) => setDepartment(e.target.value)} className={selectClass}>
                 <option value="">전체</option>
-                {departmentOptions(all, departments).map((d) => (
+                {companyOptions(all, departments).map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.label}
                   </option>
@@ -166,8 +181,7 @@ export default function RtmPage() {
                 <tr>
                   <th scope="col" className="px-4 py-2 font-semibold">조항</th>
                   <th scope="col" className="px-3 py-2 font-semibold">제목</th>
-                  <th scope="col" className="px-3 py-2 font-semibold">주관</th>
-                  <th scope="col" className="px-3 py-2 font-semibold">참조</th>
+                  <th scope="col" className="px-3 py-2 font-semibold">기능</th>
                   <th scope="col" className="px-3 py-2 font-semibold">요건 강도</th>
                   <th scope="col" className="px-3 py-2 font-semibold">독소조항</th>
                   <th scope="col" className="px-3 py-2 font-semibold">원문 위치</th>
@@ -175,7 +189,7 @@ export default function RtmPage() {
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <Row key={r.clause_id} row={r} rfqId={rfqId} deptLabel={deptLabel} tag={files.length > 1 ? fileTag(files, r.source_doc) : null} />
+                  <Row key={r.clause_id} row={r} rfqId={rfqId} fnLabel={fnLabel} tag={files.length > 1 ? fileTag(files, r.source_doc) : null} />
                 ))}
               </tbody>
             </table>
@@ -186,9 +200,9 @@ export default function RtmPage() {
   );
 }
 
-type RowProps = { row: RtmRow; rfqId: string; deptLabel: (d: string) => string; tag: string | null };
+type RowProps = { row: RtmRow; rfqId: string; fnLabel: (f: string) => string; tag: string | null };
 
-function Row({ row, rfqId, deptLabel, tag }: RowProps) {
+function Row({ row, rfqId, fnLabel, tag }: RowProps) {
   const files = usePackageFiles();
   const number = (
     <td className="px-4 py-2.5 font-semibold text-ink tabular" title={fileName(files, row.source_doc)}>
@@ -200,7 +214,7 @@ function Row({ row, rfqId, deptLabel, tag }: RowProps) {
     return (
       <tr className="h-11 border-b border-line text-ink-muted" data-testid="rtm-masked">
         {number}
-        <td colSpan={6} className="px-3">
+        <td colSpan={5} className="px-3">
           <span className="inline-flex items-center gap-1.5">
             <IconLock size={14} className="shrink-0" /> {LOCKED_CLAUSE}
           </span>
@@ -214,8 +228,9 @@ function Row({ row, rfqId, deptLabel, tag }: RowProps) {
     <tr className="border-b border-line align-top transition-soft hover:bg-canvas" data-testid="rtm-row">
       {number}
       <td className="px-3 py-2.5 text-ink">{row.title || <span className="text-ink-muted">(표시할 제목 없음)</span>}</td>
-      <td className="px-3 py-2.5 font-semibold text-ink">{deptLabel(row.primary_department)}</td>
-      <td className="px-3 py-2.5 text-ink-muted">{row.reference_departments.map(deptLabel).join(", ") || "–"}</td>
+      <td className="px-3 py-2.5">
+        <FunctionChips ids={functionsOf(row)} label={fnLabel} />
+      </td>
       <td className="px-3 py-2.5">
         <PriorityChip priority={row.priority} />
       </td>

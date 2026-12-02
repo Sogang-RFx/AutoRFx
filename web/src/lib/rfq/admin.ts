@@ -11,7 +11,13 @@ import type {
 } from "./contract";
 
 export type DefaultDepartment = OrgDepartmentsResponse["data"]["defaults"][number];
-export type LoadedDepartment = { label: string; areas: string[]; cost_visible: boolean };
+export type LoadedDepartment = {
+  label: string;
+  areas: string[];
+  cost_visible: boolean;
+  receives_all: boolean;
+  can_upload: boolean;
+};
 
 export type AccountDraft = { display_name: string; role: Role; department: string };
 export type NewAccountDraft = AccountDraft & { username: string; password: string };
@@ -32,8 +38,9 @@ export const departmentScope = (d: Department, all: readonly Department[] = []):
   return d.areas.map(label).join(", ");
 };
 /**
- * The default departments as new company departments, named by their team label ("품질팀"), with their functions
- * and cost visibility. One whose name the list already has is skipped, and no more than `room` are given.
+ * The default departments as new company departments, named by their team label ("품질팀"), with their functions,
+ * cost visibility and, for the one that receives every RFQ, every clause and uploads. One whose name the list
+ * already has is skipped, and no more than `room` are given.
  */
 export function loadDefaults(
   defaults: readonly DefaultDepartment[],
@@ -46,6 +53,8 @@ export function loadDefaults(
     label: d.team_label,
     areas: [...d.areas],
     cost_visible: d.cost_visible,
+    receives_all: d.receives_all,
+    can_upload: d.can_upload,
   }));
   return { added, skipped: defaults.length - added.length };
 }

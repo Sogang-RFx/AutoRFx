@@ -50,7 +50,7 @@ class AuthStore(work_dir, *, department_ids, now=time.time):
     secret() -> bytes                                # 불투명 id용 HMAC 키
 # autorfx/auth/passwords.py  scrypt(n=2**15,r=8,p=3,maxmem 명시), 파라미터를 해시와 함께 저장. 8~128자
 # autorfx/auth/audit.py      work/_auth/audit.jsonl 추가 전용. 비밀번호·토큰·RFQ 본문·질문 문장은 적지 않는다
-# autorfx/auth/seed.py       seed_accounts(store, ruleset, memo_path, *, with_departments=False)
+# autorfx/auth/seed.py       seed_accounts(store, ruleset, memo_path)
 ```
 
 - 세션: 토큰 `secrets.token_urlsafe(32)`, 저장은 sha256. 수명 12시간(`AUTORFX_SESSION_HOURS`). 요청마다 계정 행을 다시 읽어 비활성화와 부서 변경이 바로 듣는다.
@@ -96,6 +96,9 @@ class AuthStore(work_dir, *, department_ids, now=time.time):
 룰셋의 부서(`data/rules/departments.yaml`)는 그대로 두고, admin이 회사 고유의 부서를 더 만들 수 있다. 부서마다 **받을 기능**(`data/rules/work_areas.yaml`의 기능 18개)을 고르고, 금액 열람은 기본 꺼짐이다. 조항은 원문에 기능의 키워드가 나오면 그 기능에 속한다(여러 기능에 속할 수 있다). 요청 때 원문으로 계산하므로 다시 분석하지 않는다.
 
 - 범위는 룰셋 부서와 같은 방식(기능, §2)으로 정한다. 금액 조항은 기능과 상관없이 금액 열람 설정으로만 열린다.
+- 스위치 두 개(기본 꺼짐): `receives_all`(모든 조항: 기능과 상관없이 전체), `can_upload`(업로드 허용: RFQ를 올릴 수 있고, 올린 RFQ는 전부 봐야 하므로 `receives_all`도 켜진다). 둘 중 하나가 켜지면 기능은 고르지 않아도 된다. 저장은 감사 기록에 남는다.
+- 계정은 회사 부서에만 지정한다(화면). 룰셋 부서는 "기본 부서 불러오기"의 틀로만 쓰고, 그 부서에 있던 계정은 관리자가 지운다. 서버는 예전 계정을 위해 룰셋 부서 배치를 아직 읽는다.
+- 조항·RTM 화면의 "보기: 부서"는 회사 부서다(보이는 조항이 있는 부서만). 주관·참조 부서는 화면에 보이지 않는다(분석과 내보내기에는 남는다).
 - "기본 부서 불러오기"(화면)는 룰셋 부서를 회사 부서로 복사한다: 이름은 `team_label`, 기능은 그 부서가 받는 기능(`receives_all`이면 18개 전부), 금액 열람은 룰셋 값. 저장해야 반영되고, 같은 이름은 건너뛴다. `GET /admin/org-departments`의 `defaults`가 그 목록이며, 화면의 "기본 부서 목록" 표도 이것으로 그린다.
 
 - 저장: `work/_org/departments.json`(`autorfx/org.py`, 통째로 교체, 원자적 쓰기). 읽지 못하면 부서가 없는 것으로 보고, 그 부서의 계정은 범위가 없어 막힌다(거부가 기본).
@@ -152,7 +155,7 @@ class AuthStore(work_dir, *, department_ids, now=time.time):
 
 ## 7. 계정 만들기
 
-`uv run autorfx users seed`: 첫 관리자 계정 `admin` 하나만 만든다(`must_change_password=true`, 첫 로그인에서 새 비밀번호를 정한다). 부서 계정은 admin이 관리자 화면(`/admin`)에서 만든다. 개발용으로 `--with-departments`를 주면 룰셋 부서마다 계정도 하나씩 만든다(아이디 = 부서 id, 이 계정들은 `must_change_password=false`). 무작위 비밀번호를 `ACCOUNTS.local.md`(git 제외, 0600)에 쓴다. 이미 있는 계정은 건드리지 않고, 메모가 있으면 새 계정만 덧붙인다. 메모에 쓰지 못하면 계정을 만들지 않는다. `users list`, `users reset <아이디>`도 있다.
+`uv run autorfx users seed`: 첫 관리자 계정 `admin` 하나만 만든다(`must_change_password=true`, 첫 로그인에서 새 비밀번호를 정한다). 회사 부서와 그 계정은 admin이 관리자 화면(`/admin/departments`, `/admin`)에서 만든다. 룰셋 부서는 계정에 지정하지 않고 "기본 부서 불러오기"의 틀로만 쓴다. 무작위 비밀번호를 `ACCOUNTS.local.md`(git 제외, 0600)에 쓴다. 이미 있는 계정은 건드리지 않고, 메모가 있으면 새 계정만 덧붙인다. 메모에 쓰지 못하면 계정을 만들지 않는다. `users list`, `users reset <아이디>`도 있다.
 
 ## 8. 남는 한계
 

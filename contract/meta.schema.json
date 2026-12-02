@@ -37,6 +37,9 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "can_upload": {
+                "type": "boolean"
               }
             },
             "required": [

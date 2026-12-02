@@ -1,8 +1,8 @@
 """The first account and the memo with its password (docs/auth-rbac.md §7).
 
 Seeding makes only the administrator, who must choose a new password at the first
-login; department accounts are made by that administrator in the admin screen.
-``with_departments`` also makes one member per rule department, for development.
+login; company departments and their accounts are made by that administrator in the admin
+screen (the rule departments are only a template to load there).
 
 The memo is written while the accounts are still uncommitted: when it cannot be
 written, nothing is created, so there is never an account whose password nobody
@@ -56,21 +56,14 @@ def seed_accounts(
     ruleset: Ruleset,
     memo_path: Path,
     *,
-    with_departments: bool = False,
     web_url: str = WEB_URL,
 ) -> tuple[UserRecord, ...]:
-    """Create the accounts that are missing: the administrator, and with ``with_departments`` one
-    member per rule department as well.
+    """Create the administrator when it is missing.
 
-    The administrator must choose a new password at the first login: the memo is a way in, not a
-    place to keep a password. Department accounts made here keep theirs (development only).
+    It must choose a new password at the first login: the memo is a way in, not a place to keep a
+    password.
     """
-    # Seeded accounts are only ever placed in rule departments, so no company list is needed here.
     accounts = [NewAccount(ADMIN, new_password(), "관리자", "admin", None, True)]
-    if with_departments:
-        accounts += [
-            NewAccount(d.id, new_password(), d.team_label, "member", d.id, False) for d in ruleset.departments
-        ]
 
     def section(created: Sequence[NewAccount]) -> str:
         # Notes go above the table, whose cells stay as tools read them (web/tests/e2e-real/accounts.ts).
@@ -78,8 +71,8 @@ def seed_accounts(
         changing = [a.username for a in created if a.must_change]
         if changing:
             notes.append(f"{', '.join(changing)}: 처음 로그인할 때 새 비밀번호를 정해야 합니다.")
-        if not with_departments:
-            notes.append(f"부서 계정은 admin으로 로그인한 뒤 관리자 화면에서 만듭니다: {web_url}/admin")
+        page = f"{web_url}/admin/departments"
+        notes.append(f"부서와 계정은 admin으로 로그인한 뒤 관리자 화면에서 만듭니다: {page}")
         return _section("계정", created, ruleset, None, web_url, notes=notes)
 
     return _with_memo(

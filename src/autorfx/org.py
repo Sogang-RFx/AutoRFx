@@ -7,7 +7,9 @@ clauses of the functions it picked. Nothing is reanalysed: rule departments stay
 they are and still decide what rule-department accounts see. Cost visibility is off
 unless switched on, so a new department fails closed.
 
-A company department never receives every RFQ, so its accounts cannot upload.
+Two switches widen a department, both off by default: ``receives_all`` (every clause, whatever its
+functions) and ``can_upload`` (may upload RFQs, which implies every clause: who uploads a package sees
+all of it). Either makes the picked functions irrelevant.
 
 Lists saved before functions held rule department ids or earlier topic ids; they are
 read as the functions those name (:func:`upgrade_areas`) and saved that way next time.
@@ -54,8 +56,13 @@ class OrgError(ValueError):
 class OrgDepartment(Model):
     id: str = Field(pattern=ID_PATTERN)
     label: str = Field(min_length=1, max_length=MAX_LABEL)
-    areas: tuple[str, ...] = Field(min_length=1)
+    areas: tuple[str, ...] = ()
+    """Functions it receives; may be empty only when it receives every clause."""
     cost_visible: bool = False
+    receives_all: bool = False
+    """Every clause, whatever its functions (like the rule department that receives every RFQ)."""
+    can_upload: bool = False
+    """May upload RFQs; always together with ``receives_all``."""
 
     @property
     def group(self) -> Group:
@@ -107,9 +114,23 @@ def validate(
             raise OrgError(f"'{label}': 같은 이름의 부서가 두 번 있습니다.")
         seen_labels.add(label.casefold())
 
+        flags = {}
+        switches = (
+            ("cost_visible", "금액 열람"),
+            ("receives_all", "모든 조항"),
+            ("can_upload", "업로드 허용"),
+        )
+        for key, name in switches:
+            value = item.get(key, False)
+            if not isinstance(value, bool):
+                raise OrgError(f"'{label}': {name} 값이 올바르지 않습니다.")
+            flags[key] = value
+        # Who uploads a package sees all of it.
+        flags["receives_all"] = flags["receives_all"] or flags["can_upload"]
+
         areas = tuple(dict.fromkeys(str(a) for a in item.get("areas") or ()))
-        if not areas:
-            raise OrgError(f"'{label}': 받을 기능을 하나 이상 고르세요.")
+        if not areas and not flags["receives_all"]:
+            raise OrgError(f"'{label}': 받을 기능을 하나 이상 고르거나 '모든 조항'을 켜세요.")
         if unknown := [a for a in areas if a not in known_areas]:
             raise OrgError(f"'{label}': 없는 기능입니다 ({', '.join(unknown)}).")
 
@@ -123,10 +144,7 @@ def validate(
         taken.add(dept_id)
         seen_ids.add(dept_id)
 
-        cost_visible = item.get("cost_visible", False)
-        if not isinstance(cost_visible, bool):
-            raise OrgError(f"'{label}': 금액 열람 값이 올바르지 않습니다.")
-        result.append(OrgDepartment(id=dept_id, label=label, areas=areas, cost_visible=cost_visible))
+        result.append(OrgDepartment(id=dept_id, label=label, areas=areas, **flags))
     return tuple(result)
 
 

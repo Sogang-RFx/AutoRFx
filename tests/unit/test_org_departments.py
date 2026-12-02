@@ -77,6 +77,31 @@ def test_a_company_department_cannot_upload(org: OrgStore, ruleset: Ruleset):
     assert not can_upload(viewer("x", department=saved.id), ruleset, org)
 
 
+def test_a_department_that_receives_every_clause_needs_no_function(org: OrgStore, ruleset: Ruleset):
+    """'모든 조항': every clause whatever its functions, cost still by its own switch, no upload."""
+    (saved,) = org.replace([draft(areas=(), receives_all=True)])
+    assert (saved.receives_all, saved.can_upload, saved.areas) == (True, False, ())
+    member = viewer("x", department=saved.id)
+    scope = scope_of(member, ruleset, org)
+    assert (scope.areas, scope.cost_visible, scope.is_full) == (None, False, False)
+    assert not can_upload(member, ruleset, org)
+
+
+def test_a_department_that_may_upload_sees_every_clause(org: OrgStore, ruleset: Ruleset):
+    """Who uploads a package sees all of it: the server keeps 'receives_all' on with 'can_upload'."""
+    (saved,) = org.replace([draft(areas=(), can_upload=True, cost_visible=True)])
+    assert (saved.receives_all, saved.can_upload) == (True, True)
+    member = viewer("x", department=saved.id)
+    assert scope_of(member, ruleset, org).is_full
+    assert can_upload(member, ruleset, org)
+
+
+def test_switches_must_be_booleans_and_a_restricted_department_needs_a_function(org: OrgStore):
+    for bad in (draft(receives_all="yes"), draft(can_upload=1), draft(areas=())):
+        with pytest.raises(OrgError):
+            org.replace([bad])
+
+
 def test_a_rule_department_id_is_not_a_function(org: OrgStore):
     """The screen offers functions; a rule department id from an older screen is refused."""
     with pytest.raises(OrgError, match="없는 기능"):

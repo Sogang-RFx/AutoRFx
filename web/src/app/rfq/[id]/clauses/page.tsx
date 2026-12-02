@@ -32,8 +32,8 @@ function Workspace({ rfqId }: { rfqId: string }) {
   const search = useSearchParams();
   const { departments, functions } = useMeta();
 
-  // The account is who is looking; the function is only a view of what they may see.
-  const [fn, setFn] = useState<string | null>(null);
+  // The account is who is looking; the department is only a view of what they may see.
+  const [department, setDepartment] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [target, setTarget] = useState<Locus | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
@@ -71,9 +71,10 @@ function Workspace({ rfqId }: { rfqId: string }) {
         clauses={items}
         provenance={provenance}
         functions={functions}
-        fn={fn}
-        onFunction={(f) => {
-          setFn(f);
+        departments={departments}
+        department={department}
+        onDepartment={(d) => {
+          setDepartment(d);
           setSelected(null);
           setTarget(null);
         }}
@@ -84,7 +85,6 @@ function Workspace({ rfqId }: { rfqId: string }) {
         className="lg:hidden xl:flex"
         clause={current}
         provenance={provenance}
-        departments={departments}
         functions={functions}
         target={target}
         onCite={setTarget}
@@ -102,7 +102,6 @@ function Workspace({ rfqId }: { rfqId: string }) {
             className="w-full shadow-float"
             clause={current}
             provenance={provenance}
-            departments={departments}
             functions={functions}
             target={target}
             onCite={setTarget}

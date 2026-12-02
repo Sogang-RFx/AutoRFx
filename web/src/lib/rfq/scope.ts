@@ -67,3 +67,21 @@ export function functionOptions<F extends { id: string }>(items: readonly Item[]
   const present = new Set(items.flatMap((i) => (i.kind === "clause" ? functionsOf(i) : [])));
   return functions.filter((f) => present.has(f.id));
 }
+
+// ── company departments ─────────────────────────────────────────────────────
+/** A department the administrator added (it lists the functions it receives); the rule ones are a template. */
+export const isCompanyDepartment = (d: Department): boolean => d.areas !== undefined;
+
+/** View filter by company department: one that receives every clause keeps all, the others the clauses of
+ * their functions. Lock rows stay under every department: the filter must not tell whose they are. */
+export function inCompanyDepartment(item: Item, department: Department | null): boolean {
+  if (!department || item.kind === "masked" || department.receives_all) return true;
+  const functions = functionsOf(item);
+  return (department.areas ?? []).some((area) => functions.includes(area));
+}
+
+/** Company departments with at least one clause the account may see, in the order the administrator saved. */
+export function companyOptions(items: readonly Item[], departments: readonly Department[]): Department[] {
+  const visible = items.filter((i) => i.kind === "clause");
+  return departments.filter((d) => isCompanyDepartment(d) && visible.some((i) => inCompanyDepartment(i, d)));
+}

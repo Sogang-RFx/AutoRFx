@@ -136,8 +136,9 @@ def meta(state: State) -> dict:
                 "id": d.id,
                 "label": d.label,
                 "role": "회사 부서",
-                "receives_all": False,
+                "receives_all": d.receives_all,
                 "cost_visible": d.cost_visible,
+                "can_upload": d.can_upload,
                 "areas": list(d.areas),
                 "area_labels": [_function_label(rules, a) for a in d.areas],
             }

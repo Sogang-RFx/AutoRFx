@@ -254,6 +254,8 @@ export const RtmClauseRow = z.object({
   sentence_index: z.int().min(1),
   anchor: z.string().nullable(),
   citation_status: CitationStatus,
+  /** The functions this clause belongs to, the most specific match first (data/rules/work_areas.yaml). */
+  work_areas: z.array(z.string()).optional(),
 });
 export const RtmRow = z.discriminatedUnion("kind", [RtmClauseRow, MaskedClause]);
 export type RtmRow = z.infer<typeof RtmRow>;
@@ -826,6 +828,8 @@ export const Department = z.object({
   areas: z.array(z.string()).optional(),
   /** The labels of `areas`, in the same order (functions are not departments, so the list cannot name them). */
   area_labels: z.array(z.string()).optional(),
+  /** A company department whose accounts may upload RFQs (and so see every clause). */
+  can_upload: z.boolean().optional(),
 });
 export type Department = z.infer<typeof Department>;
 
@@ -837,8 +841,13 @@ export type Department = z.infer<typeof Department>;
 export const OrgDepartment = z.object({
   id: z.string().regex(/^org-[0-9a-f]{12}$/),
   label: z.string().min(1).max(40),
-  areas: z.array(z.string()).min(1),
+  /** Empty only when the department receives every clause. */
+  areas: z.array(z.string()),
   cost_visible: z.boolean(),
+  /** Every clause, whatever its functions. */
+  receives_all: z.boolean(),
+  /** May upload RFQs; the server keeps `receives_all` on with it. */
+  can_upload: z.boolean(),
 });
 export type OrgDepartment = z.infer<typeof OrgDepartment>;
 /** `areas` are the functions a company department may pick from. */
@@ -855,6 +864,7 @@ export const OrgDepartmentsResponse = envelope(
         role: z.string(),
         receives_all: z.boolean(),
         cost_visible: z.boolean(),
+        can_upload: z.boolean(),
         areas: z.array(z.string()),
       }),
     ),
@@ -871,6 +881,8 @@ export const OrgDepartmentsRequest = z.object({
       label: z.string(),
       areas: z.array(z.string()),
       cost_visible: z.boolean(),
+      receives_all: z.boolean().optional(),
+      can_upload: z.boolean().optional(),
     }),
   ),
 });
