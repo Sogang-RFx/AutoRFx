@@ -82,7 +82,7 @@ def test_a_department_the_list_does_not_hold_has_no_scope(org: OrgStore, ruleset
     with pytest.raises(PolicyError):
         scope_of(viewer("x", department=saved.id), ruleset, org)
     with pytest.raises(PolicyError):
-        scope_of(viewer("x", department=saved.id), ruleset)  # no list at all
+        scope_of(viewer("x", department=saved.id), ruleset, None)  # no list at all
 
 
 def test_the_account_store_knows_a_department_added_later(tmp_path: Path, ruleset: Ruleset):
@@ -95,3 +95,29 @@ def test_the_account_store_knows_a_department_added_later(tmp_path: Path, rulese
     (saved,) = org.replace([draft()])
     user = store.create_user("estimator", "pw-estimator-0f3a9c", department=saved.id, **options)
     assert user.department == saved.id
+
+
+def test_a_broken_file_is_remembered_and_moved_aside_by_the_next_save(tmp_path: Path, ruleset: Ruleset):
+    """An unreadable list is empty for scopes but is not an empty list: nothing of it is lost."""
+    first = OrgStore(tmp_path, ruleset)
+    first.replace([draft()])
+    assert first.load_error is None
+    first.path.write_text("{ not json", encoding="utf-8")
+    broken = OrgStore(tmp_path, ruleset)
+    assert broken.departments == () and broken.load_error is not None
+
+    (saved,) = broken.replace([draft("새 부서")])
+    assert broken.load_error is None and OrgStore(tmp_path, ruleset).find(saved.id) == saved
+    (aside,) = tmp_path.glob("_org/departments.json.bad-*")
+    assert aside.read_text(encoding="utf-8") == "{ not json"
+
+
+def test_a_refusing_check_writes_nothing(org: OrgStore, ruleset: Ruleset):
+    (saved,) = org.replace([draft()])
+
+    def refuse(_: object) -> None:
+        raise RuntimeError("no")
+
+    with pytest.raises(RuntimeError):
+        org.replace([], check=refuse)
+    assert org.departments == (saved,) and OrgStore(org.path.parent.parent, ruleset).departments == (saved,)

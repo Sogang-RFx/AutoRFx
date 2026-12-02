@@ -59,11 +59,15 @@
             ],
             "additionalProperties": false
           }
+        },
+        "load_error": {
+          "type": "boolean"
         }
       },
       "required": [
         "departments",
-        "areas"
+        "areas",
+        "load_error"
       ],
       "additionalProperties": false
     },

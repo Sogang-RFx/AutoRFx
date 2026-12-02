@@ -75,7 +75,7 @@ def viewer(name: str, **change: object):  # type: ignore[no-untyped-def]
 
 def scope_for(name: str, ruleset: Ruleset):  # type: ignore[no-untyped-def]
     """The scope of a seeded account: what ``scope_of`` gives for its role and department."""
-    return policy().scope_of(viewer(name), ruleset)
+    return policy().scope_of(viewer(name), ruleset, None)
 
 
 def cost_restricted_scope(ruleset: Ruleset):  # type: ignore[no-untyped-def]

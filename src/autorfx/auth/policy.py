@@ -63,8 +63,12 @@ class Placement:
     """Rule departments it receives; ``None`` receives every clause."""
 
 
-def placement_of(department: str | None, ruleset: Ruleset, org: OrgStore | None = None) -> Placement | None:
-    """The placement of a department id, or ``None`` when no list knows the id."""
+def placement_of(department: str | None, ruleset: Ruleset, org: OrgStore | None) -> Placement | None:
+    """The placement of a department id, or ``None`` when no list knows the id.
+
+    ``org`` has no default on purpose: a caller that forgets it would treat every company
+    department as unknown. Pass ``None`` only where company departments cannot exist.
+    """
     if department is None:
         return None
     rule = ruleset.department(department)
@@ -85,7 +89,7 @@ def _placement(viewer: Viewer, ruleset: Ruleset, org: OrgStore | None) -> Placem
     return placement
 
 
-def scope_of(viewer: Viewer, ruleset: Ruleset, org: OrgStore | None = None) -> Scope:
+def scope_of(viewer: Viewer, ruleset: Ruleset, org: OrgStore | None) -> Scope:
     if viewer.role == "admin":
         return Scope(cost_visible=True, areas=None)
     if viewer.role != "member":
@@ -94,7 +98,7 @@ def scope_of(viewer: Viewer, ruleset: Ruleset, org: OrgStore | None = None) -> S
     return Scope(cost_visible=placement.cost_visible, areas=placement.areas)
 
 
-def can_upload(viewer: Viewer, ruleset: Ruleset, org: OrgStore | None = None) -> bool:
+def can_upload(viewer: Viewer, ruleset: Ruleset, org: OrgStore | None) -> bool:
     """Administrators and the departments that receive every RFQ."""
     try:
         return scope_of(viewer, ruleset, org).areas is None

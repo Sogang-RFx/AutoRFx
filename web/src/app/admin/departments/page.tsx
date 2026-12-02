@@ -102,6 +102,18 @@ function Departments() {
         (loaded.forbidden ? <ForbiddenState message={loaded.error} /> : <ErrorState message={loaded.error} />)}
       {loaded.status === "loading" && <Skeleton lines={5} />}
 
+      {loaded.status === "ok" && loaded.data.data.load_error && (
+        <p
+          className="flex max-w-3xl items-start gap-1.5 rounded-control bg-warn-tint px-3 py-2 text-label text-warn"
+          role="alert"
+          data-testid="org-load-error"
+        >
+          <IconWarn size={14} className="mt-0.5 shrink-0" />
+          저장된 회사 부서 설정을 읽지 못했습니다. 그동안 회사 부서 계정은 아무 조항도 볼 수 없습니다. 지금 저장하면 읽지 못한
+          파일은 서버의 work/_org 폴더에 departments.json.bad-날짜 이름으로 남깁니다.
+        </p>
+      )}
+
       {rows !== null && (
         <Panel
           title={`회사 부서 ${rows.length}개`}

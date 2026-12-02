@@ -10,6 +10,11 @@ so its accounts cannot upload.
 Accounts point at a department by id, exactly as they do for a rule department.
 The list lives in ``work/_org/departments.json`` and is replaced as a whole. The
 leading underscore keeps the folder from looking like an RFQ workspace.
+
+A list that cannot be read counts as empty for scopes (fail closed), but it is not
+the same as an empty list: :attr:`OrgStore.load_error` keeps the reason, and the next
+save first moves the unreadable file aside to ``departments.json.bad-<time>`` so that
+nothing is lost.
 """
 
 from __future__ import annotations
@@ -19,7 +24,8 @@ import logging
 import os
 import secrets
 import threading
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from pydantic import Field, ValidationError
@@ -112,6 +118,8 @@ class OrgStore:
         self.path = work_dir / ORG_DIR / "departments.json"
         self._ruleset = ruleset
         self._lock = threading.Lock()
+        self.load_error: str | None = None
+        """Why the saved list could not be read, or ``None``. Not the same as an empty list."""
         self._departments = self._load()
 
     def _load(self) -> tuple[OrgDepartment, ...]:
@@ -124,6 +132,7 @@ class OrgStore:
         except (OSError, ValidationError, OrgError) as exc:
             # Fails closed: without the list every company team is unknown, so restricted (RBAC-03).
             log.warning("회사 부서 설정을 읽지 못해 기본 부서를 씁니다: %s", exc)
+            self.load_error = str(exc) or type(exc).__name__
             return ()
 
     @property
@@ -135,13 +144,31 @@ class OrgStore:
             return None
         return next((d for d in self._departments if d.id == team), None)
 
-    def replace(self, raw: Sequence[dict]) -> tuple[OrgDepartment, ...]:
+    def replace(
+        self,
+        raw: Sequence[dict],
+        *,
+        check: Callable[[tuple[OrgDepartment, ...]], None] | None = None,
+    ) -> tuple[OrgDepartment, ...]:
+        """Validate and save a whole list.
+
+        ``check`` sees the validated list under the store's lock, before anything is written, and
+        raises to refuse it (the API refuses a list that leaves an account without its department).
+        """
         with self._lock:
             departments = validate(raw, ruleset=self._ruleset, current=self._departments)
+            if check is not None:
+                check(departments)
             payload = {"departments": [d.model_dump(mode="json") for d in departments]}
             self.path.parent.mkdir(parents=True, exist_ok=True)
+            if self.load_error is not None and self.path.exists():
+                # Keep the file that could not be read: an administrator may still want it back.
+                aside = self.path.with_name(f"{self.path.name}.bad-{time.strftime('%Y%m%d-%H%M%S')}")
+                os.replace(self.path, aside)
+                log.warning("읽지 못한 회사 부서 설정을 %s(으)로 옮겼습니다.", aside.name)
             tmp = self.path.with_name(self.path.name + ".tmp")
             tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
             os.replace(tmp, self.path)
             self._departments = departments
+            self.load_error = None
             return departments

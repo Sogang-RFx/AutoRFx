@@ -843,6 +843,8 @@ export const OrgDepartmentsResponse = envelope(
   z.object({
     departments: z.array(OrgDepartment).max(30),
     areas: z.array(z.object({ id: z.string(), label: z.string() })),
+    /** The saved list could not be read: `departments` is empty for that reason, not because none exist. */
+    load_error: z.boolean(),
   }),
 );
 export type OrgDepartmentsResponse = z.infer<typeof OrgDepartmentsResponse>;

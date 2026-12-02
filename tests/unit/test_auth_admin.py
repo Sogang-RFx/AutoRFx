@@ -24,6 +24,7 @@ from auth_helpers import (
     settings_in,
     shape,
 )
+from autorfx.org import OrgStore
 from autorfx.rules import Ruleset
 from contract_schema import assert_valid
 from factories import make_package
@@ -326,7 +327,8 @@ def org_body(*departments: dict) -> dict:
 
 
 def estimating(**change: object) -> dict:
-    return {"id": None, "label": "견적팀", "areas": ["quality", "purchasing"], "cost_visible": False, **change}
+    areas = ["quality", "purchasing"]
+    return {"id": None, "label": "견적팀", "areas": areas, "cost_visible": False, **change}
 
 
 def test_an_added_department_can_be_given_to_an_account_and_sets_its_scope(small: Accounts):
@@ -377,6 +379,51 @@ def test_a_department_in_use_cannot_be_dropped(small: Accounts):
     refused = admin.put("/admin/org-departments", json=org_body())
     assert error_of(refused) == (409, "department_in_use")
     assert admin.get("/admin/org-departments").json()["data"]["departments"] == [department]
+
+
+def estimator(department_id: str) -> dict:
+    return {
+        "username": "estimator",
+        "display_name": "견적 담당",
+        "password": "temporary password",
+        "role": "member",
+        "department": department_id,
+    }
+
+
+def test_a_list_that_could_not_be_read_cannot_strand_its_accounts(small: Accounts):
+    """When the saved file breaks, the list in memory is empty. The in-use check must follow the
+    accounts, not that list, or the next save would drop the department its accounts still hold."""
+    admin = small["admin"]
+    saved = admin.put("/admin/org-departments", json=org_body(estimating()))
+    (department,) = saved.json()["data"]["departments"]
+    assert admin.post("/admin/users", json=estimator(department["id"])).status_code == 200
+    path = small.state.org.path
+    path.write_text("{ not json", encoding="utf-8")
+    small.state.org = OrgStore(small.settings.work_dir, small.state.ruleset)  # as after a restart
+
+    listed = admin.get("/admin/org-departments").json()
+    assert_valid("org-departments", listed)
+    assert (listed["data"]["departments"], listed["data"]["load_error"]) == ([], True)
+
+    refused = admin.put("/admin/org-departments", json=org_body(estimating(label="새 부서")))
+    assert error_of(refused) == (409, "department_in_use")
+    assert "estimator" in refused.text
+    assert path.read_text(encoding="utf-8") == "{ not json", "the unreadable file is not overwritten"
+
+
+def test_a_save_after_a_failed_read_keeps_the_unreadable_file_aside(small: Accounts):
+    admin = small["admin"]
+    admin.put("/admin/org-departments", json=org_body(estimating()))
+    path = small.state.org.path
+    path.write_text("{ not json", encoding="utf-8")
+    small.state.org = OrgStore(small.settings.work_dir, small.state.ruleset)
+
+    saved = admin.put("/admin/org-departments", json=org_body(estimating(label="새 부서")))
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["data"]["load_error"] is False
+    (aside,) = path.parent.glob("departments.json.bad-*")
+    assert aside.read_text(encoding="utf-8") == "{ not json"
 
 
 def test_a_list_that_cannot_be_kept_is_refused_with_a_message(small: Accounts):

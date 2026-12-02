@@ -249,6 +249,34 @@ def test_a_reset_gives_a_new_password_and_ends_the_sessions(
     assert run_cli("users", "reset", "nobody") != 0
 
 
+def test_a_reset_works_for_an_account_in_a_company_department(
+    data_dir: Path, ruleset: Ruleset, capsys: pytest.CaptureFixture[str]
+):
+    """auth-rbac §3a, §7: the emergency reset must know company departments as the server does."""
+    from autorfx.org import OrgStore
+
+    (department,) = OrgStore(data_dir / "work", ruleset).replace(
+        [{"id": None, "label": "견적팀", "areas": ["quality", "purchasing"], "cost_visible": False}]
+    )
+    store = store_module().AuthStore(data_dir / "work", department_ids=(*DEPARTMENTS, department.id))
+    store.create_user(
+        "estimator",
+        "my own password",
+        display_name="e",
+        role="member",
+        department=department.id,
+        must_change=False,
+    )
+    assert run_cli("users", "reset", "estimator") == 0
+    capsys.readouterr()
+    (memo,) = data_dir.parent.rglob("ACCOUNTS.local.md")
+    lines = memo.read_text(encoding="utf-8").splitlines()
+    (row,) = [line for line in lines if line.startswith("| estimator ")]
+    assert "견적팀" in row and "못 봄" in row
+    with pytest.raises(store_module().AuthError):
+        store.authenticate("estimator", "my own password", "10.0.0.2")
+
+
 def test_seeding_from_the_command_line_creates_the_accounts(
     data_dir: Path, capsys: pytest.CaptureFixture[str]
 ):

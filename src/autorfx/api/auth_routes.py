@@ -38,7 +38,7 @@ from autorfx.auth import (
 from autorfx.auth.passwords import MAX_LENGTH, MIN_LENGTH
 from autorfx.auth.store import UNSET
 from autorfx.models import Model
-from autorfx.org import OrgError
+from autorfx.org import OrgDepartment, OrgError
 
 open_router = APIRouter()
 router = APIRouter(dependencies=[Depends(current_viewer)])
@@ -320,7 +320,8 @@ def audit(state: State) -> dict:
 def _org_payload(state: AppState) -> dict:
     areas = [{"id": d.id, "label": d.label} for d in state.ruleset.departments]
     departments = [d.model_dump(mode="json") for d in state.org.departments]
-    return {"data": {"departments": departments, "areas": areas}, "provenance": {}}
+    data = {"departments": departments, "areas": areas, "load_error": state.org.load_error is not None}
+    return {"data": data, "provenance": {}}
 
 
 @admin_router.get("/org-departments")
@@ -331,17 +332,26 @@ def org_departments(state: State) -> dict:
 @admin_router.put("/org-departments")
 def save_org_departments(body: OrgBody, admin: AdminViewer, state: State) -> dict:
     """Replace the whole list. Nothing is reanalysed: departments only change who sees what."""
-    sent = {d.id for d in body.departments if d.id is not None}
-    used = {u.department for u in state.auth.list_users()}
-    for gone in state.org.departments:
-        if gone.id not in sent and gone.id in used:
+    labels = {d.id: d.label for d in state.org.departments}
+
+    def keep_every_account_placed(departments: tuple[OrgDepartment, ...]) -> None:
+        # Judged by the departments accounts really hold, not by the list in memory: that list is
+        # empty when the saved file could not be read, and would let a save strand those accounts.
+        known = set(state.ruleset.department_ids) | {d.id for d in departments}
+        stranded = [u for u in state.auth.list_users() if u.department and u.department not in known]
+        if stranded:
+            names = sorted({labels.get(u.department, u.department) for u in stranded if u.department})
+            accounts = ", ".join(sorted(u.username for u in stranded)[:5])
+            more = f" 외 {len(stranded) - 5}개" if len(stranded) > 5 else ""
             raise ApiError(
                 409,
                 "department_in_use",
-                f"'{gone.label}' 부서를 쓰는 계정이 있어 지울 수 없습니다. 계정의 부서를 먼저 바꾸세요.",
+                f"부서({', '.join(names)})를 쓰는 계정({accounts}{more})이 있어 저장할 수 없습니다. "
+                "계정의 부서를 먼저 바꾸세요.",
             )
+
     try:
-        saved = state.org.replace([d.model_dump() for d in body.departments])
+        saved = state.org.replace([d.model_dump() for d in body.departments], check=keep_every_account_placed)
     except OrgError as exc:
         raise ApiError(400, "invalid_request", str(exc)) from exc
     detail = f"departments={len(saved)} " + ",".join(f"{d.label}:{'+'.join(d.areas)}" for d in saved)
