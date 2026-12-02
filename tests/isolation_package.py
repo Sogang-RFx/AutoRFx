@@ -21,7 +21,7 @@ SHARED = "wurzelpand"
 COST = "vextholm"
 """In a cost-sensitive clause that is routed to quality too."""
 OWNED_HEADING = "kwondrelt"
-"""The title of a clause no limited account sees (it names no function), inherited by a child of logistics."""
+"""The title of a press clause (production engineering, purchasing), inherited by a logistics child."""
 BARE_HEADING = "jesplovar"
 """A heading that belongs to no clause, above a visible child."""
 FIFTH = "96187 h"
@@ -46,14 +46,14 @@ OWNERS: dict[str, frozenset[str]] = {
     GHOLT: frozenset({"logistics"}),
     FYRN: frozenset({"costing"}),
     SHARED: frozenset({"logistics", "legal"}),
-    OWNED_HEADING: frozenset(),
+    OWNED_HEADING: frozenset({"production_engineering", "purchasing"}),
     BARE_HEADING: frozenset(),
     HUXB: frozenset({"legal"}),
-    DWELM: frozenset({"purchasing", "development"}),
+    DWELM: frozenset({"purchasing", "development", "production_engineering"}),
     COST: frozenset({"costing", "purchasing"}),
-    FIFTH: frozenset({"logistics"}),
+    FIFTH: frozenset({"logistics", "quality", "production_engineering"}),
     ACTUAL_TEXT: frozenset({"development"}),
-    SHEET: frozenset({"purchasing", "development"}),
+    SHEET: frozenset({"purchasing", "development", "production_engineering"}),
     LAST: frozenset(),
     LAST_NAME: frozenset(),
     FIRST_NAME: frozenset(
@@ -107,19 +107,19 @@ READERS: dict[str, frozenset[str]] = {
     "d01:1.4": frozenset({"logistics"}),
     "d01:1.5": frozenset({"costing", "legal"}),
     "d01:1.6": frozenset({"legal", "logistics"}),
-    "d01:2": frozenset(),
+    "d01:2": frozenset({"production_engineering", "purchasing"}),
     "d01:2.1": frozenset({"logistics"}),
     "d01:3.1": frozenset({"logistics"}),
     "d02:1.1": frozenset({"legal"}),
-    "d02:1.2": frozenset({"development", "purchasing"}),
-    "d02:1.3": frozenset({"costing", "purchasing"}),
-    "d02:1.4": frozenset(),
-    "d02:1.5": frozenset(),
-    "d02:1.6": frozenset(),
-    "d02:1.7": frozenset(),
-    "d02:1.8": frozenset({"logistics"}),
+    "d02:1.2": frozenset({"development", "production_engineering", "purchasing"}),
+    "d02:1.3": frozenset({"costing", "purchasing", "quality"}),
+    "d02:1.4": frozenset({"production_engineering", "quality"}),
+    "d02:1.5": frozenset({"production_engineering", "quality"}),
+    "d02:1.6": frozenset({"production_engineering", "quality"}),
+    "d02:1.7": frozenset({"production_engineering", "quality"}),
+    "d02:1.8": frozenset({"logistics", "production_engineering", "quality"}),
     "d02:1.9": frozenset({"development"}),
-    f"d03:{SHEET}": frozenset({"development", "purchasing"}),
+    f"d03:{SHEET}": frozenset({"development", "production_engineering", "purchasing"}),
     "d04:1.1": frozenset(),
 }
 """Limited accounts whose department receives a function the clause names (work_areas.yaml), before the
@@ -149,7 +149,7 @@ EXTRA = (
     "1.5 Salt spray 240 h until red rust, checked in the audit.",
     "1.6 Salt spray 480 h until red rust, checked in the audit.",
     "1.7 Salt spray 720 h until red rust, checked in the audit.",
-    f"1.8 Salt spray {FIFTH} for packaging, container, freight and shipping.",
+    f"1.8 Salt spray {FIFTH} before freight and shipping.",
 )
 LASTLY = (
     "1 Part four",
@@ -250,7 +250,20 @@ FILES = (
             }
         ),
     ),
-    FileOf("d02", frozenset({"development", "purchasing", "costing", "logistics", "legal"})),
-    FileOf("d03", frozenset({"development", "purchasing"})),
+    FileOf(
+        "d02",
+        frozenset(
+            {
+                "development",
+                "quality",
+                "production_engineering",
+                "purchasing",
+                "costing",
+                "logistics",
+                "legal",
+            }
+        ),
+    ),
+    FileOf("d03", frozenset({"development", "production_engineering", "purchasing"})),
     FileOf("d04", frozenset()),
 )

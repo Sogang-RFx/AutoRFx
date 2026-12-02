@@ -20,6 +20,11 @@
 #
 # 2026-11-24 리뷰 반영: "anlage"(첨부 N)는 생산 공정이 아닌 조항에 걸려 뺐다.
 # 2026-12-02: 업무 영역 10개를 기능 18개로 다시 묶었다. 키워드는 그대로다.
+# 2026-12-02: 부서 범위도 기능으로 정하게 되어 departments.yaml의 부서 키워드를 기능으로 옮겼다(약 250개 추가).
+#   옮기지 않은 말: 거의 모든 조항에 나와 그 기능을 받는 부서에 조항이 과하게 보이게 하는 말
+#   (quality, Qualität, 품질, customer, RFQ, scope, 범위, material, Angebot, Anfrage, quote, quotation, offer,
+#   submit, submission, 제출, 견적, schedule, inspection, 검사, 공정, weight, marking, contact, 담당자)과
+#   독일어 관사와 겹치는 die. 부서 키워드는 지금도 주관·참조 부서 분류(departments.yaml)에 쓰인다.
 # 기능과 키워드는 확정 전 제안값이다. 개발용 RFQ와 일반 표현에서 골랐고 도메인 팀이 검토해 고친다.
 
 areas:
@@ -27,8 +32,8 @@ areas:
     label: 입찰 절차·일정 관리
     departments: [sales]
     topics:
-      intake: [rfq schedule, submission deadline, quotation deadline, quote due, angebotsfrist, 일정, 접수]
-      tender: [bidding procedure, tender procedure, appeal, vergabeverfahren, einspruch, 입찰 절차, 이의제기]
+      intake: [rfq schedule, submission deadline, quotation deadline, quote due, angebotsfrist, 일정, 접수, deadline, due date, Angebotsabgabe, Abgabefrist, Abgabetermin, Terminplan, Zeitplan, Lieferantenportal, Ansprechpartner, Klärungsgespräch, 마감]
+      tender: [bidding procedure, tender procedure, appeal, vergabeverfahren, einspruch, 입찰 절차, 이의제기, nomination, award, Nominierung, Vergabe, Vergabeentscheidung, dispute, protest]
 
   - id: negotiation
     label: 고객 협상·예외 요청
@@ -40,9 +45,9 @@ areas:
     label: 가격·원가 산정
     departments: [costing, sales, purchasing]
     topics:
-      quote: [target price, quotation price, quoted price, zielpreis, angebotspreis, 목표가, 견적가]
-      breakdown: [cost breakdown, cost structure, kostenaufschlüsselung, kostenstruktur, 원가 분해, 원가분해]
-      price-lock: [price reduction, fixed price, price freeze, festpreis, preissenkung, 단가 인하, 가격 고정]
+      quote: [target price, quotation price, quoted price, zielpreis, angebotspreis, 목표가, 견적가, price, pricing, unit price, piece price, Preis, Preise, Preisbasis, Stückpreis, 단가, 가격]
+      breakdown: [cost breakdown, cost structure, kostenaufschlüsselung, kostenstruktur, 원가 분해, 원가분해, material price, machine hour rate, scrap credit, 'SG&A', profit, markup, Bearbeitungspauschale, 원가]
+      price-lock: [price reduction, fixed price, price freeze, festpreis, preissenkung, 단가 인하, 가격 고정, annual price reduction, Preisreduzierung, Ratio]
 
   - id: investment
     label: 투자비·자산 소유권
@@ -54,85 +59,85 @@ areas:
     label: 결제·세금·통화
     departments: [costing, legal]
     topics:
-      payment: [payment, invoicing, invoice, 're:(?<!\w)zahlung\w*', 're:(?<!\w)rechnung\w*', 결제, 청구]
+      payment: [payment, invoicing, invoice, 're:(?<!\w)zahlung\w*', 're:(?<!\w)rechnung\w*', 결제, 청구, payment terms, discount, Skonto, 결제 조건]
       currency: [currency, currencies, tax, vat, 're:(?<!\w)währung\w*', 're:\w*steuer(?:n)?(?!\w)', 세금, 통화]
 
   - id: volume
     label: 물량·생산능력
     departments: [sales, production_engineering]
     topics:
-      volume: [volume, quantity, quantities, forecast, forecasting, 're:\w*stückzahl\w*', 're:(?<!\w)menge\w*', 're:\w*menge(?:n)?(?!\w)', 물량, 수량]
-      capacity: [capacity, capacities, flexibility, kapazität, flexibilität, 생산능력, 유연성]
+      volume: [volume, quantity, quantities, forecast, forecasting, 're:\w*stückzahl\w*', 're:(?<!\w)menge\w*', 're:\w*menge(?:n)?(?!\w)', 물량, 수량, planning figures, SOP, EOP, Planwerte, Lieferzeitraum, Serienanlauf, Serienauslauf]
+      capacity: [capacity, capacities, flexibility, kapazität, flexibilität, 생산능력, 유연성, run at rate, OEE, cycle time, strokes per minute, Taktzeit]
 
   - id: engineering
     label: 도면·사양·시험 검증
     departments: [development]
     topics:
-      specification: [drawing, specification, engineering change, 're:(?<!\w)zeichnung\w*', spezifikation, 도면, 사양, 설계변경]
-      validation: [testing, test plan, validation, 're:\w*prüfung(?:en)?(?!\w)', validierung, 시험, 검증]
+      specification: [drawing, specification, engineering change, 're:(?<!\w)zeichnung\w*', spezifikation, 도면, 사양, 설계변경, thickness, sheet thickness, tolerance, datum, flatness, dimension, dimensions, design, CAD, special characteristic, part weight, geometry, ISO 2768, Lastenheft, technische Anforderungen, 3D-Daten, Blechdicke, Dicke, Toleranz, Maß, Maße, Konstruktion, Gewicht, Geometrie, 두께, 공차, 치수, 설계]
+      validation: [testing, test plan, validation, 're:\w*prüfung(?:en)?(?!\w)', validierung, 시험, 검증, test, durability, fatigue, fatigue test, static load, Erprobung, Dauerfestigkeit, 내구]
 
   - id: quality-system
     label: 품질 시스템·인증 증빙
     departments: [quality]
     topics:
-      quality-system: [iatf, iso 9001, quality system, 're:(?<!\w)qualitätsmanagement\w*', 품질 시스템, 품질 인증]
-      credentials: [qualification evidence, proof of certification, qualification documents, 're:(?<!\w)nachweis\w*', 're:(?<!\w)eignung\w*', 증빙, 자격]
+      quality-system: [iatf, iso 9001, quality system, 're:(?<!\w)qualitätsmanagement\w*', 품질 시스템, 품질 인증, IATF 16949, ISO 14001, Qualitätsanforderungen, Qualitätssicherungsvereinbarung, audit, surveillance, Selbstbewertung, 심사]
+      credentials: [qualification evidence, proof of certification, qualification documents, 're:(?<!\w)nachweis\w*', 're:(?<!\w)eignung\w*', 증빙, 자격, certification, certificate, Zertifizierung, Zertifikat, 인증]
 
   - id: production-approval
     label: 양산 승인·공정 품질
     departments: [quality, production_engineering]
     topics:
-      approval: [ppap, production part approval, serienfreigabe, 양산 승인]
-      capability: [cpk, ppk, ppm, process capability, prozessfähigkeit, 공정능력, 불량 목표]
-      traceability: [special process, cleanliness, traceability, 're:\w*sauberkeit(?!\w)', rückverfolgbarkeit, 특수공정, 청정도, 추적성]
+      approval: [ppap, production part approval, serienfreigabe, 양산 승인, PPF, AIAG, initial sample, VDA Band 2, Produktionsprozess- und Produktfreigabe, Vorlagestufe, Erstmuster, Erstmusterprüfbericht, EMPB, Bemusterung, Prüfbericht, 초도품]
+      capability: [cpk, ppk, ppm, process capability, prozessfähigkeit, 공정능력, 불량 목표, defect, nonconforming, nonconformance, Fehlerziel, besondere Merkmale, 불량]
+      traceability: [special process, cleanliness, traceability, 're:\w*sauberkeit(?!\w)', rückverfolgbarkeit, 특수공정, 청정도, 추적성, technical cleanliness, particle size, CQI-12, VDA 19.1, salt spray, red rust, corrosion resistance, ISO 9227, Salzsprühnebelprüfung, Rotrost, Korrosion, 내식, electro-dip coating, dry film thickness, coating, KTL, Beschichtung, Beschichtungsprozess, 도장]
 
   - id: claims
     label: 클레임·보증 이행
     departments: [quality]
     topics:
-      claims: [claim, warranty claim, reklamation, gewährleistungsabwicklung, 클레임, 보증 이행]
+      claims: [claim, warranty claim, reklamation, gewährleistungsabwicklung, 클레임, 보증 이행, complaint, 8D, Reklamationskosten, Sortier- und Nacharbeitskosten]
 
   - id: production
     label: 생산 공정·외주 관리
     departments: [production_engineering, purchasing]
     topics:
-      production: [production process, equipment, manufacturing process, fertigungsprozess, produktionsanlage, fertigungsanlage, 생산 공정, 설비]
-      subcontract: [subcontract, subcontractor, subcontracting, subsupplier, unterlieferant, unterauftragnehmer, 외주, 협력사]
+      production: [production process, equipment, manufacturing process, fertigungsprozess, produktionsanlage, fertigungsanlage, 생산 공정, 설비, press, stamping, stamped, Fertigungsstandort, Presse, Serienbedingungen, 프레스, tooling, tool, progressive die, tool life, fixture, checking fixture, Werkzeug, Werkzeuge, Serienwerkzeug, Presswerkzeug, Folgeverbundwerkzeug, Standmenge, Vorrichtung, Prüflehre, 금형, 치구, 검사구]
+      subcontract: [subcontract, subcontractor, subcontracting, subsupplier, unterlieferant, unterauftragnehmer, 외주, 협력사, sub-supplier, outsourcing, outsourced, directed supplier, Fremdvergabe]
 
   - id: sourcing
     label: 소재·부품 조달
     departments: [purchasing, development]
     topics:
-      material: [raw material, material sourcing, steel grade, rohstoff, werkstoff, 소재, 원자재]
-      parts: [component sourcing, alternative part, substitute part, ersatzteil, alternativteil, 부품 조달, 대체품]
+      material: [raw material, material sourcing, steel grade, rohstoff, werkstoff, 소재, 원자재, coil, EN 10204, EN 10268, Rohmaterial, Vormaterial, 소재 규격]
+      parts: [component sourcing, alternative part, substitute part, ersatzteil, alternativteil, 부품 조달, 대체품, purchased part, purchased parts, Zukaufteil, Zukaufteile, Beschaffung, 구매품]
 
   - id: delivery
     label: 인도·납품 조건
     departments: [logistics]
     topics:
-      freight: [incoterms, incoterm, freight, delivery terms, 're:(?<!\w)fracht\w*', lieferbedingung, 인도 조건, 운임]
-      delivery: [delivery schedule, lead time, delivery date, just in time, liefertermin, lieferzeit, 납품 방식, 납기]
+      freight: [incoterms, incoterm, freight, delivery terms, 're:(?<!\w)fracht\w*', lieferbedingung, 인도 조건, 운임, FCA, DDP, DAP, EXW, F.O.B., special freight, Lieferbedingungen, 인도조건, 운송]
+      delivery: [delivery schedule, lead time, delivery date, just in time, liefertermin, lieferzeit, 납품 방식, 납기, delivery, deliveries, deliveries per week, on time and in full, call-off, call-offs, Abruf, Lieferabruf, shipment, shipping, Versand, Lieferung, Anlieferung, Logistik, 납품]
       shipping-docs: [delivery note, shipping document, dispatch advice, lieferschein, versandanzeige, 납품 서류, 납품 보고]
 
   - id: packaging
     label: 포장·재고
     departments: [logistics]
     topics:
-      packaging: [packaging, label, labelling, labeling, 're:\w*verpackung\w*', etikett, 포장, 라벨]
-      inventory: [inventory, safety stock, stock level, sicherheitsbestand, lagerbestand, 재고]
+      packaging: [packaging, label, labelling, labeling, 're:\w*verpackung\w*', etikett, 포장, 라벨, container, small load carrier, KLT, Ladungsträger, verpackt, Global Transport Label, VDA 4994]
+      inventory: [inventory, safety stock, stock level, sicherheitsbestand, lagerbestand, 재고, warehouse, Lager, Wareneingang, 안전재고]
 
   - id: contract
     label: 계약 조건·책임
     departments: [legal]
     topics:
-      contract: [contract terms, general terms, governing law, vertragsbedingungen, gerichtsstand, 계약 조건, 준거법]
-      liability: [warranty, warranties, liability, liabilities, insurance, 're:(?<!\w)gewährleistung\w*', 're:\w*haftung(?!\w)', 're:\w*versicherung\w*', 보증, 책임, 보험]
+      contract: [contract terms, general terms, governing law, vertragsbedingungen, gerichtsstand, 계약 조건, 준거법, terms and conditions, jurisdiction, termination, terminate, Geschäftsbedingungen, Einkaufsbedingungen, Allgemeine Einkaufsbedingungen, anwendbares Recht, Kündigung, schriftliche Zustimmung, purchase commitment, Abnahmeverpflichtung, penalty, liquidated damages, Vertragsstrafe, 약관, 관할, 해지, 지체상금]
+      liability: [warranty, warranties, liability, liabilities, insurance, 're:(?<!\w)gewährleistung\w*', 're:\w*haftung(?!\w)', 're:\w*versicherung\w*', 보증, 책임, 보험, indemnify, indemnification, hold harmless, Gewährleistungsfrist, Haftungsbegrenzung, Freistellung, recall, Rückruf, Rückrufaktionen, Schadensfall, 면책, 리콜]
 
   - id: ip
     label: 지재권·비밀유지
     departments: [legal, development]
     topics:
-      ip: [intellectual property, confidential, confidentiality, disclosure, patent, 're:(?<!\w)geheimhaltung\w*', schutzrechte, 지재권, 비밀유지, 정보공개]
+      ip: [intellectual property, confidential, confidentiality, disclosure, patent, 're:(?<!\w)geheimhaltung\w*', schutzrechte, 지재권, 비밀유지, 정보공개, 지식재산]
 
   - id: compliance
     label: 법규·환경·현장 요건
@@ -145,4 +150,4 @@ areas:
     label: 시스템 연동·정보보안
     departments: [logistics, development]
     topics:
-      integration: [edi, interface, cybersecurity, information security, schnittstelle, informationssicherheit, 시스템 연동, 정보보안]
+      integration: [edi, interface, cybersecurity, information security, schnittstelle, informationssicherheit, 시스템 연동, 정보보안, DELFOR, VDA 4984]

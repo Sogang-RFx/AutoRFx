@@ -210,8 +210,8 @@ def test_the_package_is_routed_as_these_tests_assume(tmp_path, ruleset: Ruleset)
     conflict = issues["c-salt_spray_hours"]
     assert len(conflict.evidence) == 4 and FIFTH in conflict.detail
     kept = {f"d02:{e.locus.section_id}" for e in conflict.evidence}
-    assert all(not READERS[k] for k in kept), "no limited account sees the four kept sentences"
-    assert READERS["d02:1.8"] == {"logistics"}, "logistics sees the fifth clause, not the issue"
+    assert {n for k in kept for n in READERS[k]} == {"quality", "production_engineering"}
+    assert READERS["d02:1.8"] >= {"quality", "production_engineering"}, "they see all five clauses"
     title = next(c for c in data.clauses if c.clause_id == "d01:2.1").title
     assert OWNED_HEADING in title and found["d01:2.1"][0] == "logistics"
     assert BARE_HEADING in next(c for c in data.clauses if c.clause_id == "d01:3.1").title
@@ -336,7 +336,7 @@ def test_opaque_ids_are_stable(api: Api):
 @pytest.mark.parametrize("name", LIMITED)
 def test_an_issue_is_shown_only_to_who_sees_all_its_evidence(api: Api, name: str):
     """auth-rbac §4: the missing annex is legal's; the conflict names five values and is nobody's: quality
-    sees the four kept sentences, but the title and detail could name the fifth."""
+    and production engineering see every clause, but four kept sentences may hide the rest (MAX_EVIDENCE)."""
     accounts, rfq_id = api
     response = accounts[name].get(f"/rfqs/{rfq_id}/consistency")
     assert_valid("consistency", response.json())

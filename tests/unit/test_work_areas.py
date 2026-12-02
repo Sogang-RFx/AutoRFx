@@ -44,8 +44,38 @@ def test_a_keyword_matches_as_a_word_with_its_endings_and_compounds(text: str, a
 
 
 def test_the_more_specific_area_comes_first() -> None:
-    areas = matching_areas(RULES, "The tooling cost and the payment terms are listed below.")
-    assert areas[:2] == ["investment", "payment"]  # "tooling cost" is longer than "payment"
+    areas = matching_areas(RULES, "The tooling cost is listed below.")
+    assert areas == ["investment", "production"]  # "tooling cost" is longer than "tooling"
+
+
+@pytest.mark.parametrize(
+    ("text", "area"),
+    [
+        ("Delivery is FCA supplier plant.", "delivery"),
+        ("Die Erstmuster sind mit EMPB vorzulegen.", "production-approval"),
+        ("The sheet thickness tolerance is given on the drawing.", "engineering"),
+        ("Indemnification and hold harmless apply.", "contract"),
+        ("Die Taktzeit beträgt 12 Sekunden.", "volume"),
+        ("Der Unterlieferant liefert das Vormaterial.", "sourcing"),
+    ],
+)
+def test_the_department_keywords_reach_their_functions(text: str, area: str) -> None:
+    """The department keywords were moved into the functions, so departments keep seeing their clauses."""
+    assert area in matching_areas(RULES, text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The customer expects quality in the scope of this RFQ.",
+        "Die Teile sind gemäß Anfrage und Angebot zu liefern, die Qualität ist zu sichern.",
+        "Material as agreed.",
+    ],
+)
+def test_words_found_in_almost_every_clause_name_no_function(text: str) -> None:
+    """Broad words (quality, customer, scope, RFQ, material, Angebot) were left out on purpose: they would
+    give a department nearly every clause. "die" is a German article and was left out too."""
+    assert matching_areas(RULES, text) == []
 
 
 def test_an_earlier_topic_id_maps_to_its_area() -> None:
