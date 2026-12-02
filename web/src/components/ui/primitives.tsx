@@ -83,6 +83,36 @@ export function DepartmentChips({
   );
 }
 
+/**
+ * Functions of a clause (data/rules/work_areas.yaml): the most specific one as an outlined bold chip, the
+ * others as quiet text, up to `max`, then "외 n". A clause whose text names no function says so.
+ */
+export function FunctionChips({ ids, label, max = 3 }: { ids: string[]; label: (id: string) => string; max?: number }) {
+  if (ids.length === 0) {
+    return (
+      <span className="text-label text-ink-muted" data-testid="no-function">
+        기능 없음
+      </span>
+    );
+  }
+  const [first, ...others] = ids;
+  const shown = others.slice(0, Math.max(0, max - 1));
+  const rest = others.length - shown.length;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="function-chips">
+      <span className={cx(chipBase, "border border-ink font-semibold text-ink")} data-testid="first-function">
+        {label(first)}
+      </span>
+      {shown.length > 0 && (
+        <span className="text-label text-ink-muted">
+          {shown.map(label).join(", ")}
+          {rest > 0 && ` 외 ${rest}`}
+        </span>
+      )}
+    </span>
+  );
+}
+
 /** "A · 2페이지 7번째 문장 · Sheet!C6": file tag, page, sentence and the cell when there is one. */
 export function formatLocus(l: Pick<Locus, "page_number" | "sentence_index" | "anchor">, tag?: string): string {
   const base = `${l.page_number}페이지 ${l.sentence_index}번째 문장`;

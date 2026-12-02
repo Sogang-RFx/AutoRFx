@@ -84,6 +84,7 @@ def test_meta_describes_departments_engines_samples_and_limits(api: Api, ruleset
     assert len(data["departments"]) == 8
     assert [d["id"] for d in data["departments"] if d["receives_all"]] == ["sales"]
     assert "teams" not in data and "work_areas" not in data
+    assert [f["id"] for f in data["functions"]] == list(ruleset.work_areas.ids)
     assert data["engines"] == {
         "analysis": "rule-only",
         "translation": "none",

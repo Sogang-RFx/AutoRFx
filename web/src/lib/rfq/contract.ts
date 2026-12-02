@@ -148,6 +148,7 @@ export const VisibleClause = z.object({
   title: z.string(),
   page_number: z.int().min(1),
   lang: Lang,
+  /** The functions this clause belongs to, the most specific match first (data/rules/work_areas.yaml). */
   work_areas: z.array(z.string()).optional(),
   primary_department: z.string().min(1),
   reference_departments: z.array(z.string()),
@@ -877,6 +878,8 @@ export type OrgDepartmentsRequest = z.infer<typeof OrgDepartmentsRequest>;
 export const MetaResponse = envelope(
   z.object({
     departments: z.array(Department),
+    /** The functions (data/rules/work_areas.yaml) in catalog order; a clause's `work_areas` are their ids. */
+    functions: z.array(z.object({ id: z.string(), label: z.string() })),
     assumption_note: z.string(),
     engines: Engines,
     /** Packages already on the server that can be opened without an upload. */

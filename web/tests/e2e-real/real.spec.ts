@@ -131,13 +131,13 @@ test.describe.serial("real backend with user-supplied files and accounts", () =>
     }
   });
 
-  test("the department control only changes the view, and lock rows stay", async ({ page }) => {
+  test("the function control only changes the view, and lock rows stay", async ({ page }) => {
     await openAs(page, cast.restricted, at("clauses"));
     const masked = (await clausesOf(cast.restricted, rfqId)).filter((c) => c.kind === "masked").length;
-    const filter = page.getByRole("group", { name: "보기: 부서" });
+    const filter = page.getByRole("group", { name: "보기: 기능" });
     test.skip((await filter.count()) === 0, "이 계정이 볼 수 있는 조항이 없습니다.");
     await filter.getByRole("button").nth(1).click();
-    await expect(page.getByTestId("role-filter")).toBeVisible();
+    await expect(filter.getByRole("button").nth(1)).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("masked-row")).toHaveCount(masked);
   });
 

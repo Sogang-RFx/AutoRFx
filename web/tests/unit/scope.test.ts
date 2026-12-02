@@ -5,7 +5,19 @@
 import { describe, expect, it } from "vitest";
 import type { Department, RtmRow } from "@/lib/rfq/contract";
 import { departmentBrief, exportNote, rtmCsv } from "@/lib/rfq/export";
-import { LOCKED_CLAUSE, departmentOptions, departmentRole, inDepartment, isCostVisible, scopeLine, scopeName, seesWholeSource } from "@/lib/rfq/scope";
+import {
+  LOCKED_CLAUSE,
+  departmentOptions,
+  departmentRole,
+  functionOptions,
+  functionsOf,
+  inDepartment,
+  inFunction,
+  isCostVisible,
+  scopeLine,
+  scopeName,
+  seesWholeSource,
+} from "@/lib/rfq/scope";
 import { viewer } from "./helpers";
 
 const DEPARTMENTS: Department[] = [
@@ -72,6 +84,33 @@ describe("department view filter", () => {
     expect(rows.filter((r) => inDepartment(r, DEPARTMENTS[2])).map((r) => r.clause_id)).toEqual(["2", "3", "4"]);
     expect(rows.filter((r) => inDepartment(r, DEPARTMENTS[0]))).toHaveLength(4);
     expect(rows.filter((r) => inDepartment(r, null))).toHaveLength(4);
+  });
+});
+
+describe("function view filter", () => {
+  const FUNCTIONS = [
+    { id: "packaging", label: "포장·재고" },
+    { id: "quality-system", label: "품질 시스템·인증 증빙" },
+    { id: "contract", label: "계약 조건·책임" },
+  ];
+  const clause = (id: string, work_areas?: string[]) => ({ ...(row(id, "legal") as object), work_areas }) as RtmRow;
+  const items = [clause("1", ["quality-system", "packaging"]), clause("2", ["packaging"]), clause("3"), locked("4")];
+
+  it("offers only functions of visible clauses, in catalog order", () => {
+    expect(functionOptions(items, FUNCTIONS).map((f) => f.id)).toEqual(["packaging", "quality-system"]);
+    expect(functionOptions([locked("4")], FUNCTIONS)).toEqual([]);
+  });
+
+  it("reads the functions from the clause, the most specific first, and none when it names none", () => {
+    const [first, , none] = items;
+    expect(first.kind === "clause" && functionsOf(first)).toEqual(["quality-system", "packaging"]);
+    expect(none.kind === "clause" && functionsOf(none)).toEqual([]);
+  });
+
+  it("keeps lock rows under every function, so the filter does not tell whose they are", () => {
+    expect(items.filter((r) => inFunction(r, "packaging")).map((r) => r.clause_id)).toEqual(["1", "2", "4"]);
+    expect(items.filter((r) => inFunction(r, "quality-system")).map((r) => r.clause_id)).toEqual(["1", "4"]);
+    expect(items.filter((r) => inFunction(r, null))).toHaveLength(4);
   });
 });
 

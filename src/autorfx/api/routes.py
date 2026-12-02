@@ -143,6 +143,8 @@ def meta(state: State) -> dict:
             }
             for d in state.org.departments
         ],
+        # The functions (work_areas.yaml) in catalog order: labels of the clause list's view filter and chips.
+        "functions": [{"id": a.id, "label": a.label} for a in rules.work_areas.areas],
         "assumption_note": rules.assumption_note,
         "engines": state.engines,
         # Packages in the development folder are never listed: only uploaded files are analysed (SPEC §13.2).

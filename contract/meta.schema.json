@@ -49,6 +49,25 @@
             "additionalProperties": false
           }
         },
+        "functions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "label"
+            ],
+            "additionalProperties": false
+          }
+        },
         "assumption_note": {
           "type": "string"
         },
@@ -162,6 +181,7 @@
       },
       "required": [
         "departments",
+        "functions",
         "assumption_note",
         "engines",
         "samples",
