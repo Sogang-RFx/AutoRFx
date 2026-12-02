@@ -87,6 +87,8 @@ class OrgDepartmentIn(Model):
     label: str = Field(max_length=200)
     areas: list[str] = Field(max_length=100)
     cost_visible: bool
+    receives_all: bool = False
+    can_upload: bool = False
 
 
 class OrgBody(Model):

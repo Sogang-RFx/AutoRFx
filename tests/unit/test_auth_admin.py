@@ -398,6 +398,20 @@ def estimator(department_id: str) -> dict:
     }
 
 
+def test_the_switches_are_saved_through_the_api(small: Accounts):
+    """'모든 조항' and '업로드 허용' come through the request; uploading keeps every clause on."""
+    admin = small["admin"]
+    body = org_body(
+        estimating(label="영업팀", areas=[], can_upload=True),
+        estimating(label="감사팀", areas=[], receives_all=True),
+    )
+    saved = admin.put("/admin/org-departments", json=body)
+    assert saved.status_code == 200, saved.text
+    assert_valid("org-departments", saved.json())
+    flags = [(d["label"], d["receives_all"], d["can_upload"]) for d in saved.json()["data"]["departments"]]
+    assert flags == [("영업팀", True, True), ("감사팀", True, False)]
+
+
 def test_a_list_that_could_not_be_read_cannot_strand_its_accounts(small: Accounts):
     """When the saved file breaks, the list in memory is empty. The in-use check must follow the
     accounts, not that list, or the next save would drop the department its accounts still hold."""
