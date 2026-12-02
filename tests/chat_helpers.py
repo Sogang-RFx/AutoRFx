@@ -94,7 +94,7 @@ def make_context(
 
 
 def scope_for_group(group: str) -> Scope:
-    return Scope(cost_visible=group == "cost_visible", areas=None)
+    return Scope(cost_visible=group == "cost_visible", areas=None, functions=frozenset())
 
 
 def context_for_scope(context: ChatContext, scope: Scope) -> ChatContext:

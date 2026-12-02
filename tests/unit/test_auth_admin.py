@@ -327,7 +327,7 @@ def org_body(*departments: dict) -> dict:
 
 
 def estimating(**change: object) -> dict:
-    areas = ["quality", "purchasing"]
+    areas = ["production-approval", "sourcing"]
     return {"id": None, "label": "견적팀", "areas": areas, "cost_visible": False, **change}
 
 
@@ -337,12 +337,13 @@ def test_an_added_department_can_be_given_to_an_account_and_sets_its_scope(small
     assert saved.status_code == 200, saved.text
     assert_valid("org-departments", saved.json())
     (department,) = saved.json()["data"]["departments"]
-    assert {a["id"] for a in saved.json()["data"]["areas"]} == set(DEPARTMENTS)
+    assert [a["id"] for a in saved.json()["data"]["areas"]] == list(small.state.ruleset.work_areas.ids)
 
     meta = admin.get("/meta").json()
     assert_valid("meta", meta)
     listed = {d["id"]: d for d in meta["data"]["departments"]}
-    assert listed[department["id"]]["areas"] == ["quality", "purchasing"]
+    assert listed[department["id"]]["areas"] == ["production-approval", "sourcing"]
+    assert listed[department["id"]]["area_labels"] == ["양산 승인·공정 품질", "소재·부품 조달"]
 
     body = {
         "username": "estimator",

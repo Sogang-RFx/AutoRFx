@@ -83,16 +83,18 @@ describe("company departments", () => {
     role: "회사 부서",
     receives_all: false,
     cost_visible: false,
-    areas: ["quality", "purchasing"],
+    areas: ["packaging", "sourcing"],
+    area_labels: ["포장·재고", "소재·부품 조달"],
   };
 
-  it("lists the work areas it receives by their labels", () => {
-    const all = [rule("quality", "품질"), rule("purchasing", "구매"), company];
-    expect(departmentScope(company, all)).toBe("품질, 구매");
+  it("lists the functions it receives by their labels", () => {
+    const all = [rule("quality", "품질"), company];
+    expect(departmentScope(company, all)).toBe("포장·재고, 소재·부품 조달");
     expect(departmentScope(rule("quality", "품질"), all)).toBe("자기 부서");
   });
 
-  it("falls back to the id of an area the list does not hold", () => {
-    expect(departmentScope(company, [])).toBe("quality, purchasing");
+  it("names an area without a label by the department list, then by its id", () => {
+    const older: Department = { ...company, areas: ["quality", "purchasing"], area_labels: undefined };
+    expect(departmentScope(older, [rule("quality", "품질")])).toBe("품질, purchasing");
   });
 });

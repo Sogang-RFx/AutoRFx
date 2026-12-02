@@ -1,7 +1,8 @@
 """Access control on data (RBAC-01..03, INV-4, INV-8; docs/auth-rbac.md §2, §4).
 
 :func:`visible_clauses` is the only place that decides which clauses an account sees: the ones routed to
-its departments, without cost clauses when it may not see cost. Every response is built from that answer,
+its departments or, for a company department, the ones of its functions; without cost clauses when it may
+not see cost. Every response is built from that answer,
 before it exists; nothing is filtered afterwards or on the screen. A clause that is not visible is a locked
 row with its identity only: no text, no summary, no title, no page and no reason. The same holds for
 sentences, RTM rows, consistency issues, file names and the source PDF (:mod:`autorfx.scoped_pdf`).
@@ -70,6 +71,15 @@ def _is_routed_to(analysis: ClauseAnalysis, areas: Collection[str], ruleset: Rul
     return any(rule is not None and (rule.receives_all or rule.id in routed) for rule in rules)
 
 
+def _in_scope(clause: Clause, analysis: ClauseAnalysis, scope: Scope, ruleset: Ruleset) -> bool:
+    """Whether a judged clause is one the scope receives, before cost and citations are looked at."""
+    if scope.areas is None or _is_routed_to(analysis, scope.areas, ruleset):
+        return True
+    return bool(scope.functions) and not scope.functions.isdisjoint(
+        matching_areas(ruleset.work_areas, clause.text)
+    )
+
+
 def _decide(
     clauses: Sequence[Clause], analyses: Sequence[ClauseAnalysis], scope: Scope, ruleset: Ruleset
 ) -> list[bool]:
@@ -86,7 +96,7 @@ def _decide(
     shown = [
         analysis is not None
         and (scope.cost_visible or not clause.is_cost_sensitive)
-        and (scope.areas is None or _is_routed_to(analysis, scope.areas, ruleset))
+        and _in_scope(clause, analysis, scope, ruleset)
         for clause, analysis in zip(clauses, judged, strict=True)
     ]
     while True:
@@ -402,6 +412,7 @@ def scope_label(scope: Scope, ruleset: Ruleset) -> str:
     if scope.areas is None:
         return "전체 조항"
     labels = [d.label for d in ruleset.departments if d.id in scope.areas]
+    labels += [a.label for a in ruleset.work_areas.areas if a.id in scope.functions]
     return f"{', '.join(labels) or '없음'} 담당 조항"
 
 

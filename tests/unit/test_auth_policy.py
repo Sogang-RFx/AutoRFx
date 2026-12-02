@@ -64,13 +64,15 @@ def test_policy_errors_are_permission_errors():
 
 
 def test_a_scope_has_no_defaults():
-    """auth-rbac §3: a scope is never built by accident: both parts must be said."""
+    """auth-rbac §3: a scope is never built by accident: every part must be said."""
     with pytest.raises(TypeError):
         policy().Scope()
     with pytest.raises(TypeError):
         policy().Scope(cost_visible=True)
     with pytest.raises(TypeError):
         policy().Scope(areas=None)
+    with pytest.raises(TypeError):
+        policy().Scope(cost_visible=True, areas=None)
 
 
 def test_a_scope_and_a_viewer_cannot_be_changed(ruleset: Ruleset):
@@ -85,8 +87,11 @@ def test_a_scope_and_a_viewer_cannot_be_changed(ruleset: Ruleset):
 def test_every_area_without_cost_is_not_the_full_scope():
     """INV-8, fail closed: "all areas" that may not see cost must not get the canonical PDF or the
     unfiltered sentences."""
-    assert policy().Scope(cost_visible=False, areas=None).is_full is False
-    assert policy().Scope(cost_visible=True, areas=frozenset({"quality"})).is_full is False
+    assert policy().Scope(cost_visible=False, areas=None, functions=frozenset()).is_full is False
+    assert (
+        policy().Scope(cost_visible=True, areas=frozenset({"quality"}), functions=frozenset()).is_full
+        is False
+    )
 
 
 def test_the_receiving_department_is_read_from_the_rules(ruleset: Ruleset):

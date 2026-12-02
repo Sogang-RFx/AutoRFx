@@ -821,15 +821,17 @@ export const Department = z.object({
   receives_all: z.boolean(),
   /** True for a department whose accounts may see amount and unit-price clauses (the cost-visible group). */
   cost_visible: z.boolean(),
-  /** A company department (docs/auth-rbac.md §3a) lists the rule departments it receives; a rule department has none. */
+  /** A company department (docs/auth-rbac.md §3a) lists the functions it receives; a rule department has none. */
   areas: z.array(z.string()).optional(),
+  /** The labels of `areas`, in the same order (functions are not departments, so the list cannot name them). */
+  area_labels: z.array(z.string()).optional(),
 });
 export type Department = z.infer<typeof Department>;
 
 // ── Company departments (administrators) ────────────────────────────────────
 /**
- * A department the company defined. `areas` are rule department ids ("업무 영역");
- * the clause scope is their union. Cost visibility is off unless switched on.
+ * A department the company defined. `areas` are function ids ("기능", data/rules/work_areas.yaml);
+ * its accounts see the clauses of those functions. Cost visibility is off unless switched on.
  */
 export const OrgDepartment = z.object({
   id: z.string().regex(/^org-[0-9a-f]{12}$/),
@@ -838,7 +840,7 @@ export const OrgDepartment = z.object({
   cost_visible: z.boolean(),
 });
 export type OrgDepartment = z.infer<typeof OrgDepartment>;
-/** `areas` are the rule departments a company department may pick from. */
+/** `areas` are the functions a company department may pick from. */
 export const OrgDepartmentsResponse = envelope(
   z.object({
     departments: z.array(OrgDepartment).max(30),

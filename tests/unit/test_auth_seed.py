@@ -284,7 +284,7 @@ def test_a_reset_works_for_an_account_in_a_company_department(
     from autorfx.org import OrgStore
 
     (department,) = OrgStore(data_dir / "work", ruleset).replace(
-        [{"id": None, "label": "견적팀", "areas": ["quality", "purchasing"], "cost_visible": False}]
+        [{"id": None, "label": "견적팀", "areas": ["production-approval", "sourcing"], "cost_visible": False}]
     )
     store = store_module().AuthStore(data_dir / "work", department_ids=(*DEPARTMENTS, department.id))
     store.create_user(

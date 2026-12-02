@@ -19,7 +19,7 @@
 | development, quality, production_engineering, logistics, legal | member | 자기 부서 | 못 봄 | X | X | X |
 
 - 조항이 범위 안이라는 것: 계정의 부서가 그 조항의 주관 또는 참조 부서이거나, 부서가 `receives_all`이다. 부서 속성은 `data/rules/departments.yaml`에서 읽고 코드에 박지 않는다. 업로드 가능 = admin 또는 `receives_all` 부서.
-- 업무 영역 키워드는 보안 판정에 쓰지 않는다.
+- 기능 키워드(`data/rules/work_areas.yaml`)는 룰셋 부서 계정의 범위에 쓰지 않는다. 회사 부서 계정의 범위는 기능으로 정한다(§3a).
 - 범위 밖이거나 금액을 볼 수 없는 조항은 **자물쇠 행**이 된다: `kind, clause_id, source_doc, section_id`만. 이유는 구분하지 않는다.
 - 예외 하나: 금액 열람 부서와 admin의 사전원가(`/precost-setup`, `/precost`, `price-sheet` 경로)는 RFQ 전체를 입력으로 쓰고 그 근거를 보여준다. 부서마다 판정이 달라지지 않게 하기 위해서다. 원문 PDF는 이 예외에 들어가지 않는다.
 - 사전원가 답변 기억(`remember`)은 admin만 저장된다. 다른 계정의 `remember: true`는 오류 없이 저장하지 않는다.
@@ -92,14 +92,17 @@ class AuthStore(work_dir, *, department_ids, now=time.time):
 
 ## 3a. 회사 부서 (admin이 임의로 추가)
 
-룰셋의 부서(`data/rules/departments.yaml`)는 그대로 두고, admin이 회사 고유의 부서를 더 만들 수 있다. 부서마다 **받을 업무 영역**(룰셋 부서 id)을 고르고, 금액 열람은 기본 꺼짐이다. 조항이 어느 업무 영역으로 분류됐는지는 바뀌지 않고 다시 분석하지도 않는다.
+룰셋의 부서(`data/rules/departments.yaml`)는 그대로 두고, admin이 회사 고유의 부서를 더 만들 수 있다. 부서마다 **받을 기능**(`data/rules/work_areas.yaml`의 기능 18개)을 고르고, 금액 열람은 기본 꺼짐이다. 조항은 원문에 기능의 키워드가 나오면 그 기능에 속한다(여러 기능에 속할 수 있다). 요청 때 원문으로 계산하므로 다시 분석하지 않는다.
+
+- 판정이 키워드에 달려 있다: 키워드가 빠지면 회사 부서 계정에 보여야 할 조항이 자물쇠 행이 되고, 넓은 키워드는 더 많이 보이게 한다. 금액 조항은 기능과 상관없이 금액 열람 설정으로만 열린다. 룰셋 부서 계정은 지금처럼 주관·참조 부서로 정한다.
 
 - 저장: `work/_org/departments.json`(`autorfx/org.py`, 통째로 교체, 원자적 쓰기). 읽지 못하면 부서가 없는 것으로 보고, 그 부서의 계정은 범위가 없어 막힌다(거부가 기본).
 - 읽기 실패는 빈 목록과 구분한다(`OrgStore.load_error`, 응답의 `load_error`). 그 상태에서 저장하면 읽지 못한 파일을 `departments.json.bad-<시각>`으로 옮긴 뒤에 쓴다.
 - 계정은 룰셋 부서와 같은 방식으로 회사 부서 id(`org-<12자리 hex>`, 서버가 만든다)를 `department`로 가진다. `AuthStore`는 요청 때마다 알려진 부서 목록을 다시 묻는다.
-- 범위(`policy.scope_of`): 받을 업무 영역의 합집합, 금액 열람은 그 부서 설정. 회사 부서는 모든 조항을 받지 않으므로 업로드할 수 없다.
-- 경로(admin만): `GET /admin/org-departments` → `{departments, areas}`(`areas`는 고를 수 있는 업무 영역), `PUT /admin/org-departments` 전체 목록 교체(`id: null`은 새 부서). 저장 뒤 룰셋에도 새 목록에도 없는 부서를 가진 계정이 남으면 409 `department_in_use`(메모리 목록이 아니라 계정 기준, 저장 잠금 안에서 검사). 저장은 감사 기록에 남는다.
-- `GET /meta`의 `departments`에 회사 부서가 `areas`와 함께 들어가므로 계정 생성·변경 화면이 그대로 고를 수 있다.
+- 범위(`policy.scope_of`): `Scope(areas=∅, functions=받을 기능)`. 조항은 받을 기능 중 하나에 속하면 범위 안(`access._in_scope`), 금액 열람은 그 부서 설정. 회사 부서는 모든 조항을 받지 않으므로 업로드할 수 없다.
+- 기능 전에 저장한 목록(룰셋 부서 id 또는 예전 주제 id)은 읽을 때 기능으로 바꾼다(`org.upgrade_areas`): 룰셋 부서는 `work_areas.yaml`에서 그 부서가 `departments`에 적힌 기능들로, 주제는 그 주제를 담은 기능으로. 다음 저장 때 기능 id로 쓴다.
+- 경로(admin만): `GET /admin/org-departments` → `{departments, areas}`(`areas`는 고를 수 있는 기능), `PUT /admin/org-departments` 전체 목록 교체(`id: null`은 새 부서). 저장 뒤 룰셋에도 새 목록에도 없는 부서를 가진 계정이 남으면 409 `department_in_use`(메모리 목록이 아니라 계정 기준, 저장 잠금 안에서 검사). 저장은 감사 기록에 남는다.
+- `GET /meta`의 `departments`에 회사 부서가 `areas`(기능 id)와 `area_labels`(그 이름)와 함께 들어가므로 계정 생성·변경 화면이 그대로 고를 수 있다.
 - 웹: `/admin/departments`(관리자 화면의 "회사 부서 추가·설정" 링크).
 
 ## 4. 범위가 걸리는 곳

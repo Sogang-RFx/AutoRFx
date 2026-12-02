@@ -318,7 +318,8 @@ def audit(state: State) -> dict:
 
 
 def _org_payload(state: AppState) -> dict:
-    areas = [{"id": d.id, "label": d.label} for d in state.ruleset.departments]
+    # The functions a company department may pick from (work_areas.yaml).
+    areas = [{"id": a.id, "label": a.label} for a in state.ruleset.work_areas.areas]
     departments = [d.model_dump(mode="json") for d in state.org.departments]
     data = {"departments": departments, "areas": areas, "load_error": state.org.load_error is not None}
     return {"data": data, "provenance": {}}

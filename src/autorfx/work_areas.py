@@ -1,8 +1,9 @@
-"""Work areas matched against original RFQ clause text.
+"""Functions (기능, the "work areas" of the code) matched against original RFQ clause text.
 
-A company department ticks the work areas it receives; a clause belongs to every
-area whose keywords appear in its text. The areas, the topics they group and their
-keywords are in ``data/rules/work_areas.yaml`` (domain-team owned).
+A company department ticks the functions it receives; a clause belongs to every
+function whose keywords appear in its text, and that decides what the department's
+accounts see (:func:`autorfx.access._in_scope`). The functions, the topics they group
+and their keywords are in ``data/rules/work_areas.yaml`` (domain-team owned).
 """
 
 from autorfx.rules import WorkAreaRules

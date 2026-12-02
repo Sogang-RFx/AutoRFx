@@ -84,7 +84,7 @@ def cost_restricted_scope(ruleset: Ruleset):  # type: ignore[no-untyped-def]
     No seeded account has it: it isolates the cost rule from the department rule, which is what the
     ``cost_restricted`` group used to stand for.
     """
-    return policy().Scope(cost_visible=False, areas=frozenset(ruleset.department_ids))
+    return policy().Scope(cost_visible=False, areas=frozenset(ruleset.department_ids), functions=frozenset())
 
 
 def visible_of(

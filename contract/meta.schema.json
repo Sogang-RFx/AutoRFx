@@ -31,6 +31,12 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "area_labels": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               }
             },
             "required": [

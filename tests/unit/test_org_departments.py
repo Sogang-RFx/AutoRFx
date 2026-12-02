@@ -1,5 +1,5 @@
 """Company departments (docs/auth-rbac.md §3a): an administrator adds departments, each with the
-work areas it receives, and accounts can be placed in them. The scope comes from the saved list;
+functions it receives, and accounts can be placed in them. The scope comes from the saved list;
 anything the list does not know fails closed."""
 
 from __future__ import annotations
@@ -9,15 +9,17 @@ from pathlib import Path
 import pytest
 
 from auth_helpers import viewer
+from autorfx import access
 from autorfx.auth.policy import PolicyError, can_upload, placement_of, scope_of
 from autorfx.auth.store import AuthError, AuthStore
-from autorfx.org import OrgError, OrgStore, validate
+from autorfx.org import OrgError, OrgStore, upgrade_areas, validate
 from autorfx.rules import Ruleset
+from factories import make_analysis, make_clause
+
+FUNCTIONS = ("production-approval", "sourcing")
 
 
-def draft(
-    label: str = "견적팀", areas: tuple[str, ...] = ("quality", "purchasing"), **change: object
-) -> dict:
+def draft(label: str = "견적팀", areas: tuple[str, ...] = FUNCTIONS, **change: object) -> dict:
     return {"id": None, "label": label, "areas": list(areas), "cost_visible": False, **change}
 
 
@@ -29,7 +31,7 @@ def org(tmp_path: Path, ruleset: Ruleset) -> OrgStore:
 def test_a_saved_department_gets_a_server_made_id_and_is_restricted_by_default(org: OrgStore):
     (saved,) = org.replace([draft()])
     assert saved.id.startswith("org-") and len(saved.id) == len("org-") + 12
-    assert (saved.areas, saved.cost_visible) == (("quality", "purchasing"), False)
+    assert (saved.areas, saved.cost_visible) == (FUNCTIONS, False)
     assert saved.group == "cost_restricted"
 
 
@@ -61,18 +63,54 @@ def test_two_departments_cannot_share_a_name(ruleset: Ruleset):
         validate([draft("견적팀"), draft("견적팀")], ruleset=ruleset, current=())
 
 
-def test_an_account_in_a_company_department_sees_the_union_of_its_areas(org: OrgStore, ruleset: Ruleset):
+def test_an_account_in_a_company_department_sees_by_its_functions(org: OrgStore, ruleset: Ruleset):
     (saved,) = org.replace([draft(cost_visible=True)])
     member = viewer("x", department=saved.id)
     scope = scope_of(member, ruleset, org)
-    assert scope.areas == frozenset({"quality", "purchasing"})
+    assert (scope.areas, scope.functions) == (frozenset(), frozenset(FUNCTIONS))
     assert (scope.cost_visible, scope.is_full) == (True, False)
     assert placement_of(saved.id, ruleset, org).label == "견적팀"  # type: ignore[union-attr]
 
 
 def test_a_company_department_cannot_upload(org: OrgStore, ruleset: Ruleset):
-    (saved,) = org.replace([draft(areas=tuple(ruleset.department_ids))])
+    (saved,) = org.replace([draft(areas=ruleset.work_areas.ids)])
     assert not can_upload(viewer("x", department=saved.id), ruleset, org)
+
+
+def test_a_rule_department_id_is_not_a_function(org: OrgStore):
+    """The screen offers functions; a rule department id from an older screen is refused."""
+    with pytest.raises(OrgError, match="없는 기능"):
+        org.replace([draft(areas=("quality",))])
+
+
+def test_a_list_saved_with_rule_departments_or_topics_is_read_as_functions(tmp_path: Path, ruleset: Ruleset):
+    """Lists saved before functions: rule department ids become what they mainly receive, topic ids
+    the function that holds them; the next save writes function ids."""
+    assert upgrade_areas(("quality", "material", "sourcing"), ruleset) == (
+        "quality-system",
+        "production-approval",
+        "claims",
+        "sourcing",
+    )
+    first = OrgStore(tmp_path, ruleset)
+    (saved,) = first.replace([draft()])
+    stored = first.path.read_text(encoding="utf-8").replace('"production-approval"', '"quality"')
+    first.path.write_text(stored.replace('"sourcing"', '"inventory"'), encoding="utf-8")
+    again = OrgStore(tmp_path, ruleset)
+    assert again.load_error is None
+    assert again.find(saved.id).areas == ("quality-system", "production-approval", "claims", "packaging")  # type: ignore[union-attr]
+
+
+def test_a_company_department_sees_the_clauses_of_its_functions(org: OrgStore, ruleset: Ruleset):
+    """Clauses belong to functions by their own text; rule routing does not widen a company scope."""
+    packaging = make_clause("1", ["Parts are shipped in returnable packaging with a VDA label."])
+    payment = make_clause("2", ["Invoices are paid within 60 days."])
+    clauses = (packaging, payment)
+    analyses = tuple(make_analysis(c) for c in clauses)  # both routed to legal
+    (saved,) = org.replace([draft(areas=("packaging",))])
+    scope = scope_of(viewer("x", department=saved.id), ruleset, org)
+    assert access.visible_clauses(clauses, analyses, scope, ruleset) == (packaging,)
+    assert access.scope_label(scope, ruleset) == "포장·재고 담당 조항"
 
 
 def test_a_department_the_list_does_not_hold_has_no_scope(org: OrgStore, ruleset: Ruleset):

@@ -1,7 +1,7 @@
 "use client";
 /**
  * Company departments (docs/auth-rbac.md §3a). An administrator adds departments of the company's
- * own and ticks, for each, the work areas (rule departments) it receives. Saving replaces the whole
+ * own and ticks, for each, the functions (data/rules/work_areas.yaml) it receives. Saving replaces the whole
  * list on the server; accounts can then be placed in these departments. Classification is not
  * changed and nothing is reanalysed. Cost visibility is off by default and warns when switched on.
  */
@@ -93,8 +93,8 @@ function Departments() {
   return (
     <>
       <p className="max-w-3xl text-body text-ink-muted">
-        회사 부서를 추가하고, 부서마다 받을 <strong className="font-semibold text-ink">업무 영역</strong>을 고르세요. 이 부서의
-        계정은 고른 업무 영역의 조항만 봅니다. 조항이 어느 업무 영역으로 분류됐는지는 바뀌지 않고, 다시 분석하지도 않습니다.
+        회사 부서를 추가하고, 부서마다 받을 <strong className="font-semibold text-ink">기능</strong>을 고르세요. 이 부서의
+        계정은 고른 기능에 속한 조항만 봅니다. 조항은 원문에 그 기능의 키워드가 나오면 그 기능에 속하며, 다시 분석하지 않습니다.
         저장한 부서는 <Link href="/admin" className="font-semibold text-ink underline">계정·권한</Link>에서 계정에 지정합니다.
       </p>
 
@@ -168,7 +168,7 @@ function Departments() {
                     </p>
                   )}
                   <fieldset>
-                    <legend className="mb-1.5 text-label text-ink-muted">받을 업무 영역</legend>
+                    <legend className="mb-1.5 text-label text-ink-muted">받을 기능</legend>
                     <div className="flex flex-wrap gap-1.5">
                       {areas.map((a) => {
                         const isOn = row.areas.includes(a.id);
