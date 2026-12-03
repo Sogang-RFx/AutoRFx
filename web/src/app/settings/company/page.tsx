@@ -4,12 +4,11 @@
  * which no RFQ contains: a unit-price table, the five knockout core items
  * (certifications, processes, supply qualifications, payment limit, liability
  * limit) and a few rates. Saved as a whole on the server. Cost figures, so only
- * cost-visible accounts can open it; only an administrator can save it.
+ * cost-visible accounts can open it; whoever can open it can save it.
  */
 import Link from "next/link";
 import { useState } from "react";
 import { PageHeader } from "@/components/shell/page-header";
-import { IconLock } from "@/components/ui/icons";
 import { Button, ErrorState, ForbiddenState, Panel, Skeleton, cx } from "@/components/ui/primitives";
 import { ITEM_CATEGORIES, type CompanyRequest, type CompanyResponse, type ItemCategory } from "@/lib/rfq/contract";
 import {
@@ -100,7 +99,6 @@ function problems(form: Form, rows: Row[]): string[] {
 export default function CompanySettingsPage() {
   const viewer = useViewer();
   const canSee = isCostVisible(viewer);
-  const canSave = viewer.can_manage;
   const loaded = useResource(canSee ? "company" : null, (s) => rfqApi.company(s));
   const [state, setState] = useState<{ form: Form; rows: Row[]; data: CompanyResponse["data"] } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -211,19 +209,9 @@ export default function CompanySettingsPage() {
         (loaded.forbidden ? <ForbiddenState message={loaded.error} /> : <ErrorState message={loaded.error} />)}
       {loaded.status === "loading" && <Skeleton lines={6} />}
 
-      {state && !canSave && (
-        <p
-          role="note"
-          data-testid="company-read-only"
-          className="flex items-center gap-2 rounded-control border border-line bg-surface px-4 py-2 text-dense text-ink-muted"
-        >
-          <IconLock size={14} className="shrink-0" />
-          보기 전용입니다. 고치고 저장하는 일은 관리자 계정만 할 수 있습니다.
-        </p>
-      )}
       {state && (
         // min-w-0: a fieldset otherwise grows with the price table inside it.
-        <fieldset disabled={!canSave} className="min-w-0">
+        <fieldset className="min-w-0">
           <legend className="sr-only">사전원가 기본 설정 값</legend>
           <div className="flex min-w-0 flex-col gap-6">
           <div className="grid gap-4 lg:grid-cols-2">
@@ -266,29 +254,27 @@ export default function CompanySettingsPage() {
             title={`단가표 ${state.rows.length}행`}
             labelId="prices-title"
             actions={
-              canSave && (
-                <Button
-                  data-testid="price-add"
-                  onClick={() =>
-                    setRows([
-                      ...state.rows,
-                      {
-                        key: newKey(),
-                        id: null,
-                        category: "material",
-                        name: "",
-                        unit: "kg",
-                        price: "",
-                        currency: state.form.home_currency,
-                        valid_until: defaultValidUntil(state.data.today),
-                        department: CATEGORY_DEPARTMENT.material,
-                      },
-                    ])
-                  }
-                >
-                  행 추가
-                </Button>
-              )
+              <Button
+                data-testid="price-add"
+                onClick={() =>
+                  setRows([
+                    ...state.rows,
+                    {
+                      key: newKey(),
+                      id: null,
+                      category: "material",
+                      name: "",
+                      unit: "kg",
+                      price: "",
+                      currency: state.form.home_currency,
+                      valid_until: defaultValidUntil(state.data.today),
+                      department: CATEGORY_DEPARTMENT.material,
+                    },
+                  ])
+                }
+              >
+                행 추가
+              </Button>
             }
           >
             {state.rows.length === 0 ? (
@@ -369,11 +355,9 @@ export default function CompanySettingsPage() {
                               className={cx(cell, expired && "border-warn text-warn")} />
                           </td>
                           <td className="px-2 py-1.5">
-                            {canSave && (
-                              <Button variant="ghost" onClick={() => setRows(state.rows.filter((x) => x.key !== r.key))}>
-                                삭제
-                              </Button>
-                            )}
+                            <Button variant="ghost" onClick={() => setRows(state.rows.filter((x) => x.key !== r.key))}>
+                              삭제
+                            </Button>
                           </td>
                         </tr>
                       );
@@ -400,23 +384,21 @@ export default function CompanySettingsPage() {
             </Panel>
           )}
 
-          {canSave && (
-            <div className="flex flex-wrap items-center gap-3">
-              <Button variant="primary" data-testid="company-save" disabled={isSaving || issues.length > 0} onClick={save}>
-                {isSaving ? "저장 중…" : "저장"}
-              </Button>
-              {issues.length > 0 && <span className="text-label text-warn">{issues[0]}</span>}
-              {notice && (
-                <p
-                  role={notice.kind === "error" ? "alert" : "status"}
-                  data-testid={`company-${notice.kind}`}
-                  className={cx("text-dense", notice.kind === "error" ? "text-danger" : "text-ok")}
-                >
-                  {notice.text}
-                </p>
-              )}
-            </div>
-          )}
+          <div className="flex flex-wrap items-center gap-3">
+            <Button variant="primary" data-testid="company-save" disabled={isSaving || issues.length > 0} onClick={save}>
+              {isSaving ? "저장 중…" : "저장"}
+            </Button>
+            {issues.length > 0 && <span className="text-label text-warn">{issues[0]}</span>}
+            {notice && (
+              <p
+                role={notice.kind === "error" ? "alert" : "status"}
+                data-testid={`company-${notice.kind}`}
+                className={cx("text-dense", notice.kind === "error" ? "text-danger" : "text-ok")}
+              >
+                {notice.text}
+              </p>
+            )}
+          </div>
           </div>
         </fieldset>
       )}

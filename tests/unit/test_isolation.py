@@ -626,8 +626,9 @@ def remembered(accounts: Accounts) -> set[str]:
     return {a["key"] for a in data_of(accounts, "admin", "/company")["answers"]}
 
 
-def test_only_an_administrators_answers_are_remembered(api: Api):
-    """auth-rbac §2: for anyone else ``remember`` is accepted and not stored; the calculation works."""
+def test_answers_are_remembered_for_whoever_runs_the_pre_cost(api: Api):
+    """auth-rbac §2: pre-cost is the work of the cost departments, so an answer one of them asks to keep
+    is kept; it does not take an administrator. Without ``remember`` nothing is stored."""
     accounts, rfq_id = api
     checks = data_of(accounts, "admin", f"/rfqs/{rfq_id}/precost-setup")
     assert ISO in json.dumps(checks), "there is a fact question to answer"
@@ -637,32 +638,50 @@ def test_only_an_administrators_answers_are_remembered(api: Api):
         "resolved": {},
         "remember": True,
     }
-    assert remembered(accounts) == set()
+    members = [name for name in COST_VISIBLE if name != "admin"]
+    assert members
     for name in COST_VISIBLE:
-        if name == "admin":
-            continue
+        assert accounts[name].post("/precost", json={**body, "remember": False}).status_code == 200
+        assert remembered(accounts) == set(), name
+    for name in NO_COST:
+        assert error_of(accounts[name].post("/precost", json=body)) == (403, "forbidden"), name
+        assert remembered(accounts) == set(), name
+    for name in members:
         response = accounts[name].post("/precost", json=body)
         assert response.status_code == 200, response.text
-        answers = {c["key"]: c["answer"] for c in response.json()["data"]["knockout"]["checks"]}
-        assert answers[ISO] == "yes", "the answer is used"
-        assert remembered(accounts) == set(), name
-    assert accounts["admin"].post("/precost", json={**body, "remember": False}).status_code == 200
-    assert remembered(accounts) == set()
+        assert remembered(accounts) == {ISO}, name
+        # forget it again, so that the next account is seen to store it itself
+        store = accounts.state.company
+        store._write(store.company.model_copy(update={"answers": ()}))
+        assert remembered(accounts) == set()
     assert accounts["admin"].post("/precost", json=body).status_code == 200
     assert remembered(accounts) == {ISO}
 
 
-def test_only_an_administrator_saves_the_company_settings(api: Api):
-    """auth-rbac §2: cost departments read them."""
+def test_every_cost_department_saves_the_company_settings_and_nobody_else(api: Api):
+    """auth-rbac §2: the price table and the profile are kept by the departments that work with cost
+    (sales, purchasing, costing) as well as an administrator. The others can neither read nor save."""
     accounts, _ = api
     company = data_of(accounts, "admin", "/company")
     body = {key: company[key] for key in ("settings", "profile", "prices")}
     assert_valid("company-request", body)
     for name in ACCOUNTS:
-        response = accounts[name].put("/company", json=body)
-        if name == "admin":
-            assert response.status_code == 200, response.text
+        changed = {**body, "profile": {**body["profile"], "certifications": [f"saved by {name}"]}}
+        response = accounts[name].put("/company", json=changed)
+        if name in COST_VISIBLE:
+            assert response.status_code == 200, (name, response.text)
+            assert_valid("company", response.json())
+            assert data_of(accounts, "admin", "/company")["profile"]["certifications"] == [f"saved by {name}"]
         else:
             assert error_of(response) == (403, "forbidden"), name
-    for name in COST_VISIBLE:
-        assert data_of(accounts, name, "/company")["settings"] == company["settings"]
+            assert not [w for w in OWNERS if w in response.text]
+            assert f"saved by {name}" not in json.dumps(data_of(accounts, "admin", "/company"))
+            # refused before the body is read: a malformed one says nothing about the expected fields
+            malformed = accounts[name].put("/company", json={"settings": "x"})
+            assert error_of(malformed) == (403, "forbidden"), name
+            assert "settings" not in malformed.text
+    assert accounts["admin"].put("/company", json=body).status_code == 200
+    entries = accounts["admin"].get("/admin/audit").json()["data"]["entries"]
+    saves = [(e["actor"], e["outcome"]) for e in entries if e["event"] == "company_save"]
+    assert set(saves) == {(n, "ok") for n in COST_VISIBLE} | {(n, "denied") for n in NO_COST}
+    assert all(saves.count((n, "denied")) == 2 for n in NO_COST), "each refusal is written down"

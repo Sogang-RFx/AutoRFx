@@ -47,7 +47,7 @@ def small(tmp_path: Path, ruleset: Ruleset) -> Iterator[Accounts]:
 # ── account management ──────────────────────────────────────────────────────
 def admin_routes(app) -> list[tuple[str, str]]:  # type: ignore[no-untyped-def]
     found = [(m, p) for m, p in routes_of(app) if p.startswith("/admin") and m not in ("HEAD", "OPTIONS")]
-    return sorted([*found, ("PUT", "/company")])
+    return sorted(found)
 
 
 BODIES = {
@@ -66,7 +66,7 @@ BODIES = {
 
 @pytest.mark.parametrize("name", DEPARTMENTS)
 def test_members_cannot_manage_anything(api: Accounts, name: str):
-    """auth-rbac §2: every /admin route and saving the company settings, for every department."""
+    """auth-rbac §2: every /admin route, for every department."""
     accounts, rfq_id = api, "rfq-000000000000"
     client = accounts[name]
     own = client.get("/auth/me").json()["data"]["viewer"]["user_id"]
@@ -74,8 +74,6 @@ def test_members_cannot_manage_anything(api: Accounts, name: str):
     assert len(routes) >= 8
     for method, path in routes:
         body = BODIES.get((method, shape(path)))
-        if path == "/company":
-            body = {"settings": {}, "profile": {}, "prices": []}
         response = client.request(method, filled(path, rfq_id, own), json=body)
         assert error_of(response) == (403, "forbidden"), (method, path)
     assert client.get("/auth/me").json()["data"]["viewer"]["role"] == "member"
@@ -490,3 +488,25 @@ def test_the_viewer_carries_its_areas_so_a_changed_scope_drops_open_screens(smal
     assert client.get("/auth/me").json()["data"]["viewer"]["areas"] == ["quality"]
     assert admin.get("/auth/me").json()["data"]["viewer"]["areas"] is None
     assert small["quality"].get("/auth/me").json()["data"]["viewer"]["areas"] == ["quality"]
+
+
+def test_a_company_department_saves_the_company_settings_only_with_cost_visibility(small: Accounts):
+    """auth-rbac §2, §3a: a company department follows the same rule as a rule department: it reads and
+    saves the company settings when its cost visibility is on, and neither when it is off."""
+    admin = small["admin"]
+    saved = admin.put("/admin/org-departments", json=org_body(estimating(cost_visible=True)))
+    (department,) = saved.json()["data"]["departments"]
+    assert admin.post("/admin/users", json=estimator(department["id"])).status_code == 200
+    client = small.anonymous()
+    assert login(client, "estimator", "temporary password").status_code == 200
+    assert change_password(client, "temporary password", "a brand new password").status_code == 200
+
+    company = client.get("/company")
+    assert company.status_code == 200, company.text
+    body = {key: company.json()["data"][key] for key in ("settings", "profile", "prices")}
+    assert client.put("/company", json=body).status_code == 200
+
+    off = admin.put("/admin/org-departments", json=org_body({**department, "cost_visible": False}))
+    assert off.status_code == 200, off.text
+    assert error_of(client.get("/company")) == (403, "forbidden")
+    assert error_of(client.put("/company", json=body)) == (403, "forbidden")
