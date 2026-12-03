@@ -37,23 +37,23 @@ def test_a_department_that_is_not_in_the_rule_files_has_no_scope(ruleset: Rulese
     """RBAC-03, fail closed: an unknown department is an error, never an empty or a full scope."""
     for department in ("auditors", "", "SALES", "org-1a2b3c"):
         with pytest.raises(policy().PolicyError):
-            policy().scope_of(viewer("x", department=department), ruleset)
+            policy().scope_of(viewer("x", department=department), ruleset, None)
 
 
 def test_a_member_without_a_department_has_no_scope(ruleset: Ruleset):
     """RBAC-03, fail closed."""
     with pytest.raises(policy().PolicyError):
-        policy().scope_of(viewer("x", department=None), ruleset)
+        policy().scope_of(viewer("x", department=None), ruleset, None)
 
 
 def test_a_role_nobody_defined_has_no_scope(ruleset: Ruleset):
     """auth-rbac §1.2: an unknown role never counts as an administrator."""
     stranger = viewer("sales", role="owner")
     with pytest.raises(policy().PolicyError):
-        policy().scope_of(stranger, ruleset)
+        policy().scope_of(stranger, ruleset, None)
     assert policy().can_manage(stranger) is False
     try:  # refused either way: "no", or an error
-        assert policy().can_upload(stranger, ruleset) is False
+        assert policy().can_upload(stranger, ruleset, None) is False
     except policy().PolicyError:
         pass
 
@@ -104,13 +104,13 @@ def test_the_receiving_department_is_read_from_the_rules(ruleset: Ruleset):
     assert quality.areas is None or quality.areas == frozenset(changed.department_ids)
     assert sales.areas == frozenset({"sales"}) and sales.cost_visible is False
     assert legal.cost_visible is True and legal.areas == frozenset({"legal"})
-    assert policy().can_upload(viewer("quality"), changed) is True
-    assert policy().can_upload(viewer("sales"), changed) is False
+    assert policy().can_upload(viewer("quality"), changed, None) is True
+    assert policy().can_upload(viewer("sales"), changed, None) is False
 
 
 def test_only_admin_and_the_receiving_department_may_upload(ruleset: Ruleset):
     """auth-rbac §2."""
-    allowed = {name for name in ACCOUNTS if policy().can_upload(viewer(name), ruleset)}
+    allowed = {name for name in ACCOUNTS if policy().can_upload(viewer(name), ruleset, None)}
     assert allowed == set(FULL)
 
 

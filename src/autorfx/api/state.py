@@ -28,6 +28,7 @@ from autorfx.guard import GuardError
 from autorfx.ingest import identify_package
 from autorfx.jobs import JobStore, close_interrupted, load_job
 from autorfx.models import JobState, PackageManifest
+from autorfx.org import OrgStore
 from autorfx.pipeline import (
     PIPELINE_VERSION,
     PipelineError,
@@ -108,10 +109,12 @@ class AppState:
         )
         """Loaded once: a local model such as BGE-M3 takes seconds to load."""
         # A store that cannot be read does not stop the process: it refuses every login and every route.
+        self.org = OrgStore(settings.work_dir, self.ruleset)
         self.auth = AuthStore(
             settings.work_dir,
-            department_ids=self.ruleset.department_ids,
+            department_ids=lambda: (*self.ruleset.department_ids, *(d.id for d in self.org.departments)),
             session_hours=settings.session_hours,
+            placing=self.org.held,
         )
         self.audit = AuditLog(settings.work_dir)
         self.company = CompanyStore(settings.work_dir, self.ruleset)

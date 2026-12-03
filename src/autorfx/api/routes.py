@@ -122,6 +122,18 @@ def meta(state: State) -> dict:
                 "cost_visible": d.cost_visible,
             }
             for d in rules.departments
+        ]
+        + [
+            # A company department (docs/auth-rbac.md §3a): the rule departments it receives are `areas`.
+            {
+                "id": d.id,
+                "label": d.label,
+                "role": "회사 부서",
+                "receives_all": False,
+                "cost_visible": d.cost_visible,
+                "areas": list(d.areas),
+            }
+            for d in state.org.departments
         ],
         "assumption_note": rules.assumption_note,
         "engines": state.engines,

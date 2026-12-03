@@ -22,6 +22,7 @@ import {
   JobResponse,
   MetaResponse,
   OkResponse,
+  OrgDepartmentsResponse,
   PrecostResponse,
   PrecostSetupResponse,
   RfqListResponse,
@@ -41,6 +42,7 @@ import {
   type ChatTurn,
   type CompanyRequest,
   type LoginRequest,
+  type OrgDepartmentsRequest,
   type PasswordChangeRequest,
   type PrecostRequest,
   type SheetColumnsRequest,
@@ -266,6 +268,16 @@ export const rfqApi = {
 
   audit: (signal?: AbortSignal) =>
     request("admin", AuditResponse, endpoint("admin", "/admin/audit"), { signal }),
+
+  /** Company departments. Saving replaces the whole list; a department that an account uses cannot be dropped. */
+  orgDepartments: (signal?: AbortSignal) =>
+    request("admin", OrgDepartmentsResponse, endpoint("admin", "/admin/org-departments"), { signal }),
+
+  saveOrgDepartments: (body: OrgDepartmentsRequest) =>
+    request("admin", OrgDepartmentsResponse, endpoint("admin", "/admin/org-departments"), {
+      ...post(body),
+      method: "PUT",
+    }),
 
   // ── packages ──
   meta: (signal?: AbortSignal) => request("document", MetaResponse, endpoint("document", "/meta"), { signal }),

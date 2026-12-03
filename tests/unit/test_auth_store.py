@@ -419,7 +419,7 @@ def test_an_account_in_a_department_that_left_the_rules_gets_no_scope(tmp_path: 
             update={"departments": tuple(d for d in ruleset.departments if d.id != "quality")}
         )
         with pytest.raises(policy.PolicyError):
-            policy.scope_of(viewer, fewer)
+            policy.scope_of(viewer, fewer, None)
 
 
 # ── the last administrator ──────────────────────────────────────────────────

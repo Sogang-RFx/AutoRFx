@@ -24,6 +24,7 @@ from auth_helpers import (
     settings_in,
     shape,
 )
+from autorfx.org import OrgStore
 from autorfx.rules import Ruleset
 from contract_schema import assert_valid
 from factories import make_package
@@ -59,6 +60,7 @@ BODIES = {
     },
     ("PATCH", "/admin/users/{}"): {"role": "admin"},
     ("POST", "/admin/users/{}/password"): {"password": "temporary password"},
+    ("PUT", "/admin/org-departments"): {"departments": []},
 }
 
 
@@ -315,3 +317,176 @@ def test_the_audit_log_shows_the_latest_two_hundred(small: Accounts):
     assert len(before.splitlines()) >= 210
     small["admin"].post(f"/admin/users/{id_of(small, 'quality')}/logout")
     assert path.read_bytes().startswith(before), "nothing written earlier is changed"
+
+
+# ── company departments (auth-rbac §3a) ─────────────────────────────────────
+def org_body(*departments: dict) -> dict:
+    body = {"departments": list(departments)}
+    assert_valid("org-departments-request", body)
+    return body
+
+
+def estimating(**change: object) -> dict:
+    areas = ["quality", "purchasing"]
+    return {"id": None, "label": "견적팀", "areas": areas, "cost_visible": False, **change}
+
+
+def test_an_added_department_can_be_given_to_an_account_and_sets_its_scope(small: Accounts):
+    admin = small["admin"]
+    saved = admin.put("/admin/org-departments", json=org_body(estimating()))
+    assert saved.status_code == 200, saved.text
+    assert_valid("org-departments", saved.json())
+    (department,) = saved.json()["data"]["departments"]
+    assert {a["id"] for a in saved.json()["data"]["areas"]} == set(DEPARTMENTS)
+
+    meta = admin.get("/meta").json()
+    assert_valid("meta", meta)
+    listed = {d["id"]: d for d in meta["data"]["departments"]}
+    assert listed[department["id"]]["areas"] == ["quality", "purchasing"]
+
+    body = {
+        "username": "estimator",
+        "display_name": "견적 담당",
+        "password": "temporary password",
+        "role": "member",
+        "department": department["id"],
+    }
+    assert admin.post("/admin/users", json=body).status_code == 200
+    client = small.anonymous()
+    assert login(client, "estimator", "temporary password").status_code == 200
+    assert change_password(client, "temporary password", "a brand new password").status_code == 200
+    me = client.get("/auth/me").json()["data"]["viewer"]
+    assert (me["department_label"], me["full_scope"], me["can_upload"], me["group"]) == (
+        "견적팀",
+        False,
+        False,
+        "cost_restricted",
+    )
+
+
+def test_a_department_in_use_cannot_be_dropped(small: Accounts):
+    admin = small["admin"]
+    saved = admin.put("/admin/org-departments", json=org_body(estimating()))
+    (department,) = saved.json()["data"]["departments"]
+    body = {
+        "username": "estimator",
+        "display_name": "견적 담당",
+        "password": "temporary password",
+        "role": "member",
+        "department": department["id"],
+    }
+    assert admin.post("/admin/users", json=body).status_code == 200
+    refused = admin.put("/admin/org-departments", json=org_body())
+    assert error_of(refused) == (409, "department_in_use")
+    assert admin.get("/admin/org-departments").json()["data"]["departments"] == [department]
+
+
+def estimator(department_id: str) -> dict:
+    return {
+        "username": "estimator",
+        "display_name": "견적 담당",
+        "password": "temporary password",
+        "role": "member",
+        "department": department_id,
+    }
+
+
+def test_a_list_that_could_not_be_read_cannot_strand_its_accounts(small: Accounts):
+    """When the saved file breaks, the list in memory is empty. The in-use check must follow the
+    accounts, not that list, or the next save would drop the department its accounts still hold."""
+    admin = small["admin"]
+    saved = admin.put("/admin/org-departments", json=org_body(estimating()))
+    (department,) = saved.json()["data"]["departments"]
+    assert admin.post("/admin/users", json=estimator(department["id"])).status_code == 200
+    path = small.state.org.path
+    path.write_text("{ not json", encoding="utf-8")
+    small.state.org = OrgStore(small.settings.work_dir, small.state.ruleset)  # as after a restart
+
+    listed = admin.get("/admin/org-departments").json()
+    assert_valid("org-departments", listed)
+    assert (listed["data"]["departments"], listed["data"]["load_error"]) == ([], True)
+
+    refused = admin.put("/admin/org-departments", json=org_body(estimating(label="새 부서")))
+    assert error_of(refused) == (409, "department_in_use")
+    assert "estimator" in refused.text
+    assert path.read_text(encoding="utf-8") == "{ not json", "the unreadable file is not overwritten"
+
+
+def test_a_save_after_a_failed_read_keeps_the_unreadable_file_aside(small: Accounts):
+    admin = small["admin"]
+    admin.put("/admin/org-departments", json=org_body(estimating()))
+    path = small.state.org.path
+    path.write_text("{ not json", encoding="utf-8")
+    small.state.org = OrgStore(small.settings.work_dir, small.state.ruleset)
+
+    saved = admin.put("/admin/org-departments", json=org_body(estimating(label="새 부서")))
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["data"]["load_error"] is False
+    (aside,) = path.parent.glob("departments.json.bad-*")
+    assert aside.read_text(encoding="utf-8") == "{ not json"
+
+
+def test_a_list_that_cannot_be_kept_is_refused_with_a_message(small: Accounts):
+    refused = small["admin"].put("/admin/org-departments", json=org_body(estimating(areas=["no-such-area"])))
+    assert error_of(refused) == (400, "invalid_request")
+    assert small["admin"].get("/admin/org-departments").json()["data"]["departments"] == []
+
+
+def test_a_member_cannot_read_or_save_company_departments(small: Accounts):
+    member = small["quality"]
+    assert error_of(member.get("/admin/org-departments")) == (403, "forbidden")
+    assert error_of(member.put("/admin/org-departments", json=org_body())) == (403, "forbidden")
+
+
+def test_placing_an_account_holds_the_department_list_but_not_while_hashing(
+    small: Accounts, monkeypatch: pytest.MonkeyPatch
+):
+    """auth-rbac §3a: a save cannot drop a department between an account's check and its commit, and the
+    slow password hash runs outside that lock so it never holds up saves or logins."""
+    import autorfx.auth.passwords as passwords
+
+    state, admin = small.state, small["admin"]
+    (department,) = admin.put("/admin/org-departments", json=org_body(estimating())).json()["data"][
+        "departments"
+    ]
+    seen: list[str] = []
+    real_hash, real_check = passwords.hash_password, state.auth._check_role
+
+    def hashing(password: str) -> str:
+        seen.append(f"hash:{state.org._lock.locked()}")
+        return real_hash(password)
+
+    def checking(role: str, department_id: str | None) -> None:
+        seen.append(f"check:{state.org._lock.locked()}")
+        real_check(role, department_id)
+
+    monkeypatch.setattr(passwords, "hash_password", hashing)
+    monkeypatch.setattr(state.auth, "_check_role", checking)
+    created = admin.post("/admin/users", json=estimator(department["id"]))
+    assert created.status_code == 200, created.text
+    moved = admin.patch(f"/admin/users/{created.json()['data']['user']['id']}", json={"department": "legal"})
+    assert moved.status_code == 200, moved.text
+    # create: a quick check first, the hash with no lock, then the check that counts, under the lock
+    assert seen == ["check:False", "hash:False", "check:True", "check:True"]
+
+
+def test_the_viewer_carries_its_areas_so_a_changed_scope_drops_open_screens(small: Accounts):
+    """auth-rbac §3a: changing only a company department's areas changes the viewer (and the screen's
+    scope key), so clauses loaded under the old scope do not stay on screen."""
+    admin = small["admin"]
+    (department,) = admin.put("/admin/org-departments", json=org_body(estimating())).json()["data"][
+        "departments"
+    ]
+    assert admin.post("/admin/users", json=estimator(department["id"])).status_code == 200
+    client = small.anonymous()
+    assert login(client, "estimator", "temporary password").status_code == 200
+    assert change_password(client, "temporary password", "a brand new password").status_code == 200
+    me = client.get("/auth/me").json()
+    assert_valid("viewer", me)
+    assert me["data"]["viewer"]["areas"] == ["purchasing", "quality"]
+
+    narrowed = admin.put("/admin/org-departments", json=org_body({**department, "areas": ["quality"]}))
+    assert narrowed.status_code == 200, narrowed.text
+    assert client.get("/auth/me").json()["data"]["viewer"]["areas"] == ["quality"]
+    assert admin.get("/auth/me").json()["data"]["viewer"]["areas"] is None
+    assert small["quality"].get("/auth/me").json()["data"]["viewer"]["areas"] == ["quality"]

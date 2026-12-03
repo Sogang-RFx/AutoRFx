@@ -15,9 +15,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import BinaryIO, TypeVar
 
-from autorfx.auth.policy import Viewer, scope_of
+from autorfx.auth.policy import PolicyError, Viewer, placement_of, scope_of
 from autorfx.auth.store import AuthStore, NewAccount, UserRecord
 from autorfx.guard import assert_not_held_out
+from autorfx.org import OrgStore
 from autorfx.rules import Ruleset
 
 T = TypeVar("T")
@@ -49,6 +50,7 @@ def new_password() -> str:
 def seed_accounts(
     store: AuthStore, ruleset: Ruleset, memo_path: Path, *, web_url: str = WEB_URL
 ) -> tuple[UserRecord, ...]:
+    # Seeded accounts are only ever placed in rule departments, so no company list is needed here.
     """Create the accounts that are missing: an administrator and one member per rule department."""
     accounts = [NewAccount(ADMIN, new_password(), "관리자", "admin", None, False)]
     accounts += [
@@ -57,13 +59,19 @@ def seed_accounts(
     return _with_memo(
         memo_path,
         lambda write: store.create_missing(
-            accounts, before_commit=lambda created: write(_section("계정", created, ruleset, web_url))
+            accounts, before_commit=lambda created: write(_section("계정", created, ruleset, None, web_url))
         ),
     )
 
 
 def reset_password(
-    store: AuthStore, ruleset: Ruleset, memo_path: Path, username: str, *, web_url: str = WEB_URL
+    store: AuthStore,
+    ruleset: Ruleset,
+    org: OrgStore | None,
+    memo_path: Path,
+    username: str,
+    *,
+    web_url: str = WEB_URL,
 ) -> UserRecord:
     """A new random password for one account, written to the memo; its sessions end."""
     user = store.find_username(username)
@@ -71,7 +79,7 @@ def reset_password(
         raise SeedError(f"'{username}': 없는 계정입니다. `autorfx users list`로 확인하세요.")
     password = new_password()
     renewed = NewAccount(user.username, password, user.display_name, user.role, user.department, False)
-    text = _section("새 비밀번호", [renewed], ruleset, web_url)
+    text = _section("새 비밀번호", [renewed], ruleset, org, web_url)
     return _with_memo(
         memo_path,
         lambda write: store.set_password(
@@ -129,8 +137,10 @@ def _separator(memo: BinaryIO, size: int) -> bytes:
     return b"\n" if memo.read(1) == b"\n" else b"\n\n"
 
 
-def _section(title: str, accounts: Sequence[NewAccount], ruleset: Ruleset, web_url: str) -> str:
-    rows = "".join(_row(account, ruleset) for account in accounts)
+def _section(
+    title: str, accounts: Sequence[NewAccount], ruleset: Ruleset, org: OrgStore | None, web_url: str
+) -> str:
+    rows = "".join(_row(account, ruleset, org) for account in accounts)
     when = datetime.now().strftime("%Y-%m-%d %H:%M")
     return (
         f"## AutoRFx {title} ({when})\n\n"
@@ -140,16 +150,25 @@ def _section(title: str, accounts: Sequence[NewAccount], ruleset: Ruleset, web_u
     )
 
 
-def _row(account: NewAccount, ruleset: Ruleset) -> str:
+def _row(account: NewAccount, ruleset: Ruleset, org: OrgStore | None) -> str:
     viewer = Viewer("", account.username, account.display_name, account.role, account.department, False)
-    cost = "봄" if scope_of(viewer, ruleset).cost_visible else "못 봄"
-    rule = ruleset.department(account.department) if account.department else None
+    try:
+        cost = "봄" if scope_of(viewer, ruleset, org).cost_visible else "못 봄"
+    except PolicyError:
+        # The department is unknown (an unreadable company list, a removed rule department). A password
+        # does not depend on a scope, so the reset still goes through; the server keeps refusing the account.
+        cost = "확인 안 됨"
+    placement = placement_of(account.department, ruleset, org)
+    if placement is not None:
+        department = _cell(placement.label)
+    else:
+        department = _cell(account.department) if account.department else "-"
     cells = (
         account.username,
         f"`{account.password}`",
         _cell(account.display_name),
         account.role,
-        _cell(rule.label) if rule else "-",
+        department,
         cost,
     )
     return f"| {' | '.join(cells)} |\n"

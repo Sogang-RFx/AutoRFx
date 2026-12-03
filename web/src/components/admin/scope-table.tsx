@@ -22,7 +22,7 @@ export function ScopeTable({ departments, note }: { departments: Department[]; n
                 <th scope="row" className="px-4 py-2 font-semibold text-ink">{d.label}</th>
                 <td className="px-3 py-2 text-ink-muted">{d.role}</td>
                 <td className="px-3 py-2 text-ink">
-                  {departmentScope(d)}
+                  {departmentScope(d, departments)}
                   {!d.receives_all && <span className="text-ink-muted"> · 주관하거나 참조하는 조항</span>}
                 </td>
                 <td className={d.cost_visible ? "px-3 py-2 text-ink" : "px-3 py-2 text-ink-muted"}>{departmentCost(d)}</td>

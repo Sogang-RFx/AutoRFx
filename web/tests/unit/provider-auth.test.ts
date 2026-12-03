@@ -57,6 +57,9 @@ function everyCall(): Record<keyof Provider["rfqApi"], () => Promise<unknown>> {
     forceLogout: () => rfqApi.forceLogout("u-2"),
     deleteUser: () => rfqApi.deleteUser("u-2"),
     audit: () => rfqApi.audit(),
+    orgDepartments: () => rfqApi.orgDepartments(),
+    saveOrgDepartments: () =>
+      rfqApi.saveOrgDepartments({ departments: [{ id: null, label: "견적팀", areas: ["quality"], cost_visible: false }] }),
     meta: () => rfqApi.meta(),
     rfqs: () => rfqApi.rfqs(),
     upload: () => rfqApi.upload({ kind: "files", files: [new File(["x"], "a.pdf")] }),

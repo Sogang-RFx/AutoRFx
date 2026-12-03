@@ -11,7 +11,8 @@ from dataclasses import dataclass
 from typing import Literal, get_args
 
 from autorfx.models import Group
-from autorfx.rules import DepartmentRule, Ruleset
+from autorfx.org import OrgStore
+from autorfx.rules import Ruleset
 
 Role = Literal["admin", "member"]
 ROLES: tuple[Role, ...] = get_args(Role)
@@ -52,31 +53,55 @@ class Scope:
         return "cost_visible" if self.cost_visible else "cost_restricted"
 
 
-def _department(viewer: Viewer, ruleset: Ruleset) -> DepartmentRule:
+@dataclass(frozen=True)
+class Placement:
+    """Where an account's department puts it: a rule department or a company department."""
+
+    label: str
+    cost_visible: bool
+    areas: frozenset[str] | None
+    """Rule departments it receives; ``None`` receives every clause."""
+
+
+def placement_of(department: str | None, ruleset: Ruleset, org: OrgStore | None) -> Placement | None:
+    """The placement of a department id, or ``None`` when no list knows the id.
+
+    ``org`` has no default on purpose: a caller that forgets it would treat every company
+    department as unknown. Pass ``None`` only where company departments cannot exist.
+    """
+    if department is None:
+        return None
+    rule = ruleset.department(department)
+    if rule is not None:
+        return Placement(rule.label, rule.cost_visible, None if rule.receives_all else frozenset({rule.id}))
+    company = org.find(department) if org is not None else None
+    if company is not None:
+        return Placement(company.label, company.cost_visible, frozenset(company.areas))
+    return None
+
+
+def _placement(viewer: Viewer, ruleset: Ruleset, org: OrgStore | None) -> Placement:
     if viewer.department is None:
         raise PolicyError("부서가 없는 계정입니다. 관리자에게 부서 지정을 요청하세요.")
-    rule = ruleset.department(viewer.department)
-    if rule is None:
+    placement = placement_of(viewer.department, ruleset, org)
+    if placement is None:
         raise PolicyError("계정의 부서가 부서 목록에 없습니다. 관리자에게 확인을 요청하세요.")
-    return rule
+    return placement
 
 
-def scope_of(viewer: Viewer, ruleset: Ruleset) -> Scope:
+def scope_of(viewer: Viewer, ruleset: Ruleset, org: OrgStore | None) -> Scope:
     if viewer.role == "admin":
         return Scope(cost_visible=True, areas=None)
     if viewer.role != "member":
         raise PolicyError("알 수 없는 역할의 계정입니다. 관리자에게 확인을 요청하세요.")
-    rule = _department(viewer, ruleset)
-    return Scope(
-        cost_visible=rule.cost_visible,
-        areas=None if rule.receives_all else frozenset({rule.id}),
-    )
+    placement = _placement(viewer, ruleset, org)
+    return Scope(cost_visible=placement.cost_visible, areas=placement.areas)
 
 
-def can_upload(viewer: Viewer, ruleset: Ruleset) -> bool:
+def can_upload(viewer: Viewer, ruleset: Ruleset, org: OrgStore | None) -> bool:
     """Administrators and the departments that receive every RFQ."""
     try:
-        return scope_of(viewer, ruleset).areas is None
+        return scope_of(viewer, ruleset, org).areas is None
     except PolicyError:
         return False  # an account without a scope may do nothing
 

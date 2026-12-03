@@ -18,6 +18,7 @@ from autorfx.auth.seed import WEB_URL, SeedError, memo_path, reset_password, see
 from autorfx.config import Settings, get_settings
 from autorfx.guard import GuardError, assert_not_held_out
 from autorfx.ingest import list_samples
+from autorfx.org import OrgStore
 from autorfx.pipeline import PipelineError, load_rfq, retrieval_engine, run_pipeline
 from autorfx.retrieval import compare, score
 from autorfx.retrieval.dense import load_encoder
@@ -27,7 +28,16 @@ from autorfx.rules import RulesError, Ruleset, load_ruleset
 def _serve(args: argparse.Namespace) -> int:
     import uvicorn
 
-    uvicorn.run("autorfx.api:create_app", factory=True, host=args.host, port=args.port, reload=args.reload)
+    # One process: company departments, the placement lock, jobs and login throttling live in its memory,
+    # so a WEB_CONCURRENCY in the environment must not start more (uvicorn reads it when workers is None).
+    uvicorn.run(
+        "autorfx.api:create_app",
+        factory=True,
+        host=args.host,
+        port=args.port,
+        reload=args.reload,
+        workers=1,
+    )
     return 0
 
 
@@ -255,13 +265,18 @@ def _score_search(args: argparse.Namespace) -> int:
     return 0
 
 
-def _accounts() -> tuple[Settings, Ruleset, AuthStore, AuditLog]:
+def _accounts() -> tuple[Settings, Ruleset, OrgStore, AuthStore, AuditLog]:
+    """The same account stores the server uses, company departments included (docs/auth-rbac.md §3a)."""
     settings = get_settings()
     ruleset = load_ruleset(settings.rules_dir)
+    org = OrgStore(settings.work_dir, ruleset)
     store = AuthStore(
-        settings.work_dir, department_ids=ruleset.department_ids, session_hours=settings.session_hours
+        settings.work_dir,
+        department_ids=lambda: (*ruleset.department_ids, *(d.id for d in org.departments)),
+        session_hours=settings.session_hours,
+        placing=org.held,
     )
-    return settings, ruleset, store, AuditLog(settings.work_dir)
+    return settings, ruleset, org, store, AuditLog(settings.work_dir)
 
 
 def _memo(args: argparse.Namespace) -> Path:
@@ -274,7 +289,7 @@ def _web_url(settings: Settings) -> str:
 
 def _users_seed(args: argparse.Namespace) -> int:
     """Create the missing accounts. The passwords go to the memo and never to the terminal."""
-    settings, ruleset, store, audit = _accounts()
+    settings, ruleset, _, store, audit = _accounts()
     memo = _memo(args)
     created = seed_accounts(store, ruleset, memo, web_url=_web_url(settings))
     for user in created:
@@ -288,7 +303,7 @@ def _users_seed(args: argparse.Namespace) -> int:
 
 
 def _users_list(_: argparse.Namespace) -> int:
-    _, _, store, _ = _accounts()
+    _, _, _, store, _ = _accounts()
     for user in store.list_users():
         state = "사용 중지" if user.disabled else "사용"
         sys.stdout.write(f"{user.username}\t{user.role}\t{user.department or '-'}\t{state}\n")
@@ -296,9 +311,9 @@ def _users_list(_: argparse.Namespace) -> int:
 
 
 def _users_reset(args: argparse.Namespace) -> int:
-    settings, ruleset, store, audit = _accounts()
+    settings, ruleset, org, store, audit = _accounts()
     memo = _memo(args)
-    user = reset_password(store, ruleset, memo, args.username, web_url=_web_url(settings))
+    user = reset_password(store, ruleset, org, memo, args.username, web_url=_web_url(settings))
     audit.record("user_password_reset", actor=None, target=user.username, detail="cli")
     sys.stdout.write(f"'{user.username}'의 새 비밀번호를 적었습니다: {memo}\n")
     return 0

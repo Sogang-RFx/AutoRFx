@@ -234,5 +234,8 @@ describe("what makes screen state another account's", () => {
     expect(scopeKey(viewer({ department: "legal" }))).not.toBe(base);
     expect(scopeKey(viewer({ group: "cost_visible" }))).not.toBe(base);
     expect(scopeKey(viewer({ full_scope: true }))).not.toBe(base);
+    expect(scopeKey(viewer({ areas: ["quality", "purchasing"] }))).not.toBe(
+      scopeKey(viewer({ areas: ["quality"] })),
+    );
   });
 });

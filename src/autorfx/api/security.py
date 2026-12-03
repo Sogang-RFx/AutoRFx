@@ -116,7 +116,7 @@ class AuthGate:
         if viewer.must_change_password and route not in OWN_ACCOUNT:
             raise ApiError(403, "password_change_required", "비밀번호를 먼저 바꿔 주세요.")
         if route != LOGOUT:
-            scope_of(viewer, state.ruleset)  # an account without a valid scope reaches no route
+            scope_of(viewer, state.ruleset, state.org)  # an account without a valid scope reaches no route
         return {**scope, "state": {**scope.get("state", {}), "viewer": viewer}}, receive
 
     def _is_own_origin(self, headers: Headers) -> bool:
@@ -191,7 +191,7 @@ AdminViewer = Annotated[Viewer, Depends(admin_viewer)]
 
 
 def uploading_viewer(viewer: CurrentViewer, state: State) -> Viewer:
-    if not can_upload(viewer, state.ruleset):
+    if not can_upload(viewer, state.ruleset, state.org):
         state.audit.record("upload", actor=viewer.username, outcome="denied")
         raise ApiError(403, "forbidden", "RFQ를 올릴 수 있는 계정이 아닙니다.")
     return viewer
@@ -201,7 +201,7 @@ UploadingViewer = Annotated[Viewer, Depends(uploading_viewer)]
 
 
 async def current_scope(viewer: CurrentViewer, state: State) -> AccessScope:
-    return scope_of(viewer, state.ruleset)
+    return scope_of(viewer, state.ruleset, state.org)
 
 
 CurrentScope = Annotated[AccessScope, Depends(current_scope)]

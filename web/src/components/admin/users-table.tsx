@@ -14,7 +14,7 @@ type Props = {
 function scopeOf(user: AdminUser, departments: Department[]): string {
   if (user.role === "admin") return "전체";
   const department = departments.find((d) => d.id === user.department);
-  return department ? departmentScope(department) : "확인 안 됨";
+  return department ? departmentScope(department, departments) : "확인 안 됨";
 }
 
 /** One table of all accounts. The state is a word, not a colour. */

@@ -48,7 +48,7 @@ export type AuthStore = {
 
 /** Screen state belongs to one account with one scope; a change of either discards all of it. */
 export function scopeKey(v: Viewer): string {
-  return JSON.stringify([v.user_id, v.role, v.department, v.group, v.full_scope]);
+  return JSON.stringify([v.user_id, v.role, v.department, v.group, v.full_scope, v.areas]);
 }
 
 const sameViewer = (a: Viewer, b: Viewer) =>

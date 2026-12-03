@@ -25,6 +25,12 @@
               },
               "cost_visible": {
                 "type": "boolean"
+              },
+              "areas": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               }
             },
             "required": [
