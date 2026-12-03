@@ -22,7 +22,7 @@ import sqlite3
 import threading
 import time
 from collections.abc import Callable, Iterable, Iterator, Sequence
-from contextlib import closing, contextmanager
+from contextlib import AbstractContextManager, closing, contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
@@ -164,7 +164,11 @@ class AuthStore:
         department_ids: Sequence[str] | Callable[[], Iterable[str]],
         now: Callable[[], float] = time.time,
         session_hours: float = SESSION_HOURS,
+        placing: Callable[[], AbstractContextManager[object]] = nullcontext,
     ) -> None:
+        # Held while an account is placed in a department (check, then commit): the company department
+        # list passes its lock so a save cannot drop the department in between (docs/auth-rbac.md §3a).
+        self._placing = placing
         self.path = Path(work_dir).resolve() / AUTH_DIR / DB_NAME
         # A callable is asked at each check, so departments an administrator adds later are known at once.
         self._department_ids: Callable[[], Iterable[str]]
@@ -259,9 +263,11 @@ class AuthStore:
     ) -> UserRecord:
         account = NewAccount(username, password, display_name, role, department, must_change)
         self._check_new(account)
-        hashed = passwords.hash_password(password)
-        with self._write() as db:
-            return self._insert(db, account, hashed)
+        hashed = passwords.hash_password(password)  # slow on purpose, so outside the placing lock
+        with self._placing():
+            self._check_role(role, department)
+            with self._write() as db:
+                return self._insert(db, account, hashed)
 
     def create_missing(
         self, accounts: Iterable[NewAccount], *, before_commit: Callable[[Sequence[NewAccount]], None]
@@ -308,7 +314,7 @@ class AuthStore:
         display_name: str | _Unset = UNSET,
     ) -> UserRecord:
         """Change what is given. The last active administrator stays one."""
-        with self._write() as db:
+        with self._placing(), self._write() as db:
             row = _row(db, user_id)
             new_role = row["role"] if isinstance(role, _Unset) else role
             new_department = row["department"] if isinstance(department, _Unset) else department

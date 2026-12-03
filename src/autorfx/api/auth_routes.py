@@ -106,6 +106,8 @@ def viewer_payload(viewer: Viewer, state: AppState) -> dict:
         "department_label": placement.label if placement else None,
         "group": scope.group,
         "full_scope": scope.is_full,
+        # The areas themselves, so the screen's scope key changes when only a company department's areas do.
+        "areas": sorted(scope.areas) if scope.areas is not None else None,
         "can_upload": can_upload(viewer, state.ruleset, state.org),
         "can_manage": can_manage(viewer),
         "must_change_password": viewer.must_change_password,
@@ -250,15 +252,14 @@ def users(state: State) -> dict:
 
 
 def _create(state: AppState, admin: Viewer, body: CreateBody) -> UserRecord:
-    with state.org.held():  # a department save cannot drop the department before this commits
-        user = state.auth.create_user(
-            body.username,
-            body.password,
-            display_name=body.display_name,
-            role=body.role,
-            department=body.department,
-            must_change=True,
-        )
+    user = state.auth.create_user(
+        body.username,
+        body.password,
+        display_name=body.display_name,
+        role=body.role,
+        department=body.department,
+        must_change=True,
+    )
     detail = f"role={user.role} department={user.department}"
     state.audit.record("user_create", actor=admin.username, target=user.username, detail=detail)
     return user
@@ -272,14 +273,13 @@ async def create_user(body: CreateBody, admin: AdminViewer, state: State) -> dic
 @admin_router.patch("/users/{user_id}")
 def update_user(user_id: str, body: PatchBody, admin: AdminViewer, state: State) -> dict:
     sent = body.model_fields_set
-    with state.org.held():  # as in _create
-        user = state.auth.update_user(
-            user_id,
-            role=body.role if "role" in sent else UNSET,
-            department=body.department if "department" in sent else UNSET,
-            disabled=body.disabled if "disabled" in sent else UNSET,
-            display_name=body.display_name if "display_name" in sent else UNSET,
-        )
+    user = state.auth.update_user(
+        user_id,
+        role=body.role if "role" in sent else UNSET,
+        department=body.department if "department" in sent else UNSET,
+        disabled=body.disabled if "disabled" in sent else UNSET,
+        display_name=body.display_name if "display_name" in sent else UNSET,
+    )
     detail = (
         f"{','.join(sorted(sent))}: role={user.role} department={user.department} disabled={user.disabled}"
     )

@@ -51,10 +51,13 @@ function Departments() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  // The last answer wins: a successful save writes a readable list, so its warning goes away.
+  const [savedLoadError, setSavedLoadError] = useState<boolean | null>(null);
 
   // Start editing from what the server holds, once it arrives.
   if (rows === null && loaded.status === "ok") setRows(loaded.data.data.departments.map(toRow));
   const areas = loaded.status === "ok" ? loaded.data.data.areas : [];
+  const isUnreadable = savedLoadError ?? (loaded.status === "ok" && loaded.data.data.load_error);
 
   function update(key: string, patch: Partial<Row>) {
     setRows((current) => (current ?? []).map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -75,6 +78,7 @@ function Departments() {
         departments: list.map(({ id, label, areas: chosen, cost_visible }) => ({ id, label, areas: chosen, cost_visible })),
       });
       setRows(res.data.departments.map(toRow));
+      setSavedLoadError(res.data.load_error);
       const count = res.data.departments.length;
       setNotice({
         kind: "ok",
@@ -102,7 +106,7 @@ function Departments() {
         (loaded.forbidden ? <ForbiddenState message={loaded.error} /> : <ErrorState message={loaded.error} />)}
       {loaded.status === "loading" && <Skeleton lines={5} />}
 
-      {loaded.status === "ok" && loaded.data.data.load_error && (
+      {isUnreadable && (
         <p
           className="flex max-w-3xl items-start gap-1.5 rounded-control bg-warn-tint px-3 py-2 text-label text-warn"
           role="alert"

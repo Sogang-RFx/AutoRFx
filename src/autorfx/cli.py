@@ -28,7 +28,16 @@ from autorfx.rules import RulesError, Ruleset, load_ruleset
 def _serve(args: argparse.Namespace) -> int:
     import uvicorn
 
-    uvicorn.run("autorfx.api:create_app", factory=True, host=args.host, port=args.port, reload=args.reload)
+    # One process: company departments, the placement lock, jobs and login throttling live in its memory,
+    # so a WEB_CONCURRENCY in the environment must not start more (uvicorn reads it when workers is None).
+    uvicorn.run(
+        "autorfx.api:create_app",
+        factory=True,
+        host=args.host,
+        port=args.port,
+        reload=args.reload,
+        workers=1,
+    )
     return 0
 
 
@@ -265,6 +274,7 @@ def _accounts() -> tuple[Settings, Ruleset, OrgStore, AuthStore, AuditLog]:
         settings.work_dir,
         department_ids=lambda: (*ruleset.department_ids, *(d.id for d in org.departments)),
         session_hours=settings.session_hours,
+        placing=org.held,
     )
     return settings, ruleset, org, store, AuditLog(settings.work_dir)
 

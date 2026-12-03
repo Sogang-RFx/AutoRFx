@@ -958,12 +958,17 @@ export const Viewer = z.object({
   username: z.string().min(1),
   display_name: z.string().min(1),
   role: Role,
-  /** Rule department id; null for an admin. */
+  /** Rule or company department id; null for an admin. */
   department: z.string().nullable(),
   department_label: z.string().nullable(),
   group: Group,
   /** True when no clause is out of scope (admin, or a department that receives all). */
   full_scope: z.boolean(),
+  /**
+   * Rule departments whose clauses the account sees, sorted; null when it sees every clause. Part of the
+   * screen's scope key: a company department whose areas change (docs/auth-rbac.md §3a) is another scope.
+   */
+  areas: z.array(z.string()).nullable(),
   can_upload: z.boolean(),
   can_manage: z.boolean(),
   must_change_password: z.boolean(),

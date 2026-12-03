@@ -438,29 +438,55 @@ def test_a_member_cannot_read_or_save_company_departments(small: Accounts):
     assert error_of(member.put("/admin/org-departments", json=org_body())) == (403, "forbidden")
 
 
-def test_creating_and_moving_accounts_hold_the_department_list(
+def test_placing_an_account_holds_the_department_list_but_not_while_hashing(
     small: Accounts, monkeypatch: pytest.MonkeyPatch
 ):
-    """auth-rbac §3a: a save cannot drop a department between an account's check and its commit."""
-    state = small.state
-    held: list[str] = []
-    create, update = state.auth.create_user, state.auth.update_user
+    """auth-rbac §3a: a save cannot drop a department between an account's check and its commit, and the
+    slow password hash runs outside that lock so it never holds up saves or logins."""
+    import autorfx.auth.passwords as passwords
 
-    def watching(name: str, call):  # type: ignore[no-untyped-def]
-        def run(*args: object, **kwargs: object):  # type: ignore[no-untyped-def]
-            held.append(f"{name}:{state.org._lock.locked()}")
-            return call(*args, **kwargs)
-
-        return run
-
-    monkeypatch.setattr(state.auth, "create_user", watching("create", create))
-    monkeypatch.setattr(state.auth, "update_user", watching("update", update))
-    admin = small["admin"]
+    state, admin = small.state, small["admin"]
     (department,) = admin.put("/admin/org-departments", json=org_body(estimating())).json()["data"][
         "departments"
     ]
+    seen: list[str] = []
+    real_hash, real_check = passwords.hash_password, state.auth._check_role
+
+    def hashing(password: str) -> str:
+        seen.append(f"hash:{state.org._lock.locked()}")
+        return real_hash(password)
+
+    def checking(role: str, department_id: str | None) -> None:
+        seen.append(f"check:{state.org._lock.locked()}")
+        real_check(role, department_id)
+
+    monkeypatch.setattr(passwords, "hash_password", hashing)
+    monkeypatch.setattr(state.auth, "_check_role", checking)
     created = admin.post("/admin/users", json=estimator(department["id"]))
     assert created.status_code == 200, created.text
     moved = admin.patch(f"/admin/users/{created.json()['data']['user']['id']}", json={"department": "legal"})
     assert moved.status_code == 200, moved.text
-    assert held == ["create:True", "update:True"]
+    # create: a quick check first, the hash with no lock, then the check that counts, under the lock
+    assert seen == ["check:False", "hash:False", "check:True", "check:True"]
+
+
+def test_the_viewer_carries_its_areas_so_a_changed_scope_drops_open_screens(small: Accounts):
+    """auth-rbac §3a: changing only a company department's areas changes the viewer (and the screen's
+    scope key), so clauses loaded under the old scope do not stay on screen."""
+    admin = small["admin"]
+    (department,) = admin.put("/admin/org-departments", json=org_body(estimating())).json()["data"][
+        "departments"
+    ]
+    assert admin.post("/admin/users", json=estimator(department["id"])).status_code == 200
+    client = small.anonymous()
+    assert login(client, "estimator", "temporary password").status_code == 200
+    assert change_password(client, "temporary password", "a brand new password").status_code == 200
+    me = client.get("/auth/me").json()
+    assert_valid("viewer", me)
+    assert me["data"]["viewer"]["areas"] == ["purchasing", "quality"]
+
+    narrowed = admin.put("/admin/org-departments", json=org_body({**department, "areas": ["quality"]}))
+    assert narrowed.status_code == 200, narrowed.text
+    assert client.get("/auth/me").json()["data"]["viewer"]["areas"] == ["quality"]
+    assert admin.get("/auth/me").json()["data"]["viewer"]["areas"] is None
+    assert small["quality"].get("/auth/me").json()["data"]["viewer"]["areas"] == ["quality"]

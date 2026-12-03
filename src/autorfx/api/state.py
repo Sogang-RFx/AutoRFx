@@ -114,6 +114,7 @@ class AppState:
             settings.work_dir,
             department_ids=lambda: (*self.ruleset.department_ids, *(d.id for d in self.org.departments)),
             session_hours=settings.session_hours,
+            placing=self.org.held,
         )
         self.audit = AuditLog(settings.work_dir)
         self.company = CompanyStore(settings.work_dir, self.ruleset)

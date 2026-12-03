@@ -167,3 +167,56 @@ def test_a_save_waits_while_an_account_is_being_placed(org: OrgStore):
         assert not done.wait(0.2), "the save must wait for the placement"
     worker.join(5)
     assert done.is_set()
+
+
+def test_a_failed_final_rename_leaves_the_unreadable_file_in_place(
+    tmp_path: Path, ruleset: Ruleset, monkeypatch: pytest.MonkeyPatch
+):
+    """The unreadable file is copied aside, not moved: the list path only ever changes by one atomic
+    rename, so a crash or a failed rename never leaves it missing (missing reads as an empty list)."""
+    import os
+
+    path = tmp_path / "_org" / "departments.json"
+    path.parent.mkdir()
+    path.write_text("{ not json", encoding="utf-8")
+    broken = OrgStore(tmp_path, ruleset)
+    real_replace = os.replace
+
+    def failing(src: object, dst: object) -> None:
+        if Path(str(dst)) == path:
+            raise OSError(5, "I/O error")
+        real_replace(src, dst)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(os, "replace", failing)
+    with pytest.raises(OSError):
+        broken.replace([draft()])
+    monkeypatch.undo()
+    assert path.read_text(encoding="utf-8") == "{ not json"
+    assert OrgStore(tmp_path, ruleset).load_error is not None
+
+
+def test_a_folder_that_cannot_be_searched_fails_closed(
+    tmp_path: Path, ruleset: Ruleset, monkeypatch: pytest.MonkeyPatch
+):
+    """``is_file`` raises PermissionError on a folder without search permission; the server still starts."""
+
+    def denied(self: Path) -> bool:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(Path, "is_file", denied)
+    broken = OrgStore(tmp_path, ruleset)
+    monkeypatch.undo()
+    assert broken.departments == () and broken.load_error is not None
+
+
+def test_the_server_runs_one_process_whatever_web_concurrency_says(monkeypatch: pytest.MonkeyPatch):
+    """Department changes, the placement lock, jobs and login throttling live in one process's memory."""
+    import uvicorn
+
+    from autorfx import cli
+
+    seen: dict[str, object] = {}
+    monkeypatch.setenv("WEB_CONCURRENCY", "4")
+    monkeypatch.setattr(uvicorn, "run", lambda *args, **kwargs: seen.update(kwargs))
+    assert cli.main(["serve"]) == 0
+    assert seen["workers"] == 1
