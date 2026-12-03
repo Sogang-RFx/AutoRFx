@@ -25,7 +25,8 @@ import os
 import secrets
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 
 from pydantic import Field, ValidationError
@@ -129,7 +130,7 @@ class OrgStore:
             stored = _Stored.model_validate_json(self.path.read_text(encoding="utf-8"))
             raw = [d.model_dump(mode="json") for d in stored.departments]
             return validate(raw, ruleset=self._ruleset, current=stored.departments)
-        except (OSError, ValidationError, OrgError) as exc:
+        except (OSError, UnicodeDecodeError, ValidationError, OrgError) as exc:
             # Fails closed: without the list every company team is unknown, so restricted (RBAC-03).
             log.warning("회사 부서 설정을 읽지 못해 기본 부서를 씁니다: %s", exc)
             self.load_error = str(exc) or type(exc).__name__
@@ -138,6 +139,16 @@ class OrgStore:
     @property
     def departments(self) -> tuple[OrgDepartment, ...]:
         return self._departments
+
+    @contextmanager
+    def held(self) -> Iterator[None]:
+        """Keep the list from changing meanwhile.
+
+        Placing an account in a department (check it exists, then commit) runs under this, so a save,
+        whose in-use check reads the accounts, cannot drop the department between the two.
+        """
+        with self._lock:
+            yield
 
     def find(self, team: str | None) -> OrgDepartment | None:
         if not team:
@@ -161,13 +172,15 @@ class OrgStore:
                 check(departments)
             payload = {"departments": [d.model_dump(mode="json") for d in departments]}
             self.path.parent.mkdir(parents=True, exist_ok=True)
+            # Written first: if this fails (a full disk), the unreadable file stays where it was and the
+            # next start still reports it, instead of a missing file that reads as an empty list.
+            tmp = self.path.with_name(self.path.name + ".tmp")
+            tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
             if self.load_error is not None and self.path.exists():
                 # Keep the file that could not be read: an administrator may still want it back.
                 aside = self.path.with_name(f"{self.path.name}.bad-{time.strftime('%Y%m%d-%H%M%S')}")
                 os.replace(self.path, aside)
                 log.warning("읽지 못한 회사 부서 설정을 %s(으)로 옮겼습니다.", aside.name)
-            tmp = self.path.with_name(self.path.name + ".tmp")
-            tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
             os.replace(tmp, self.path)
             self._departments = departments
             self.load_error = None

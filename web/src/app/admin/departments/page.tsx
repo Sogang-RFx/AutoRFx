@@ -121,7 +121,7 @@ function Departments() {
           actions={
             <Button
               data-testid="org-add"
-              disabled={rows.length >= MAX_DEPARTMENTS}
+              disabled={isSaving || rows.length >= MAX_DEPARTMENTS}
               onClick={() => setRows([...rows, { key: newKey(), id: null, label: "", areas: [], cost_visible: false }])}
             >
               부서 추가
@@ -133,6 +133,8 @@ function Departments() {
               아직 회사 부서가 없습니다. 지금은 룰셋의 기본 부서만 계정에 지정할 수 있습니다.
             </p>
           ) : (
+            // Disabled while saving: the answer replaces the rows, so an edit made meanwhile would be lost.
+            <fieldset disabled={isSaving} className="contents" data-testid="org-rows">
             <ul className="divide-y divide-line">
               {rows.map((row, i) => (
                 <li key={row.key} className="flex flex-col gap-3 px-4 py-4" data-testid="org-row">
@@ -197,6 +199,7 @@ function Departments() {
                 </li>
               ))}
             </ul>
+            </fieldset>
           )}
           <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3">
             <Button variant="primary" data-testid="org-save" disabled={isSaving} onClick={() => save(rows)}>

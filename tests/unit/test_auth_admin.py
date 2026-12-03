@@ -436,3 +436,31 @@ def test_a_member_cannot_read_or_save_company_departments(small: Accounts):
     member = small["quality"]
     assert error_of(member.get("/admin/org-departments")) == (403, "forbidden")
     assert error_of(member.put("/admin/org-departments", json=org_body())) == (403, "forbidden")
+
+
+def test_creating_and_moving_accounts_hold_the_department_list(
+    small: Accounts, monkeypatch: pytest.MonkeyPatch
+):
+    """auth-rbac §3a: a save cannot drop a department between an account's check and its commit."""
+    state = small.state
+    held: list[str] = []
+    create, update = state.auth.create_user, state.auth.update_user
+
+    def watching(name: str, call):  # type: ignore[no-untyped-def]
+        def run(*args: object, **kwargs: object):  # type: ignore[no-untyped-def]
+            held.append(f"{name}:{state.org._lock.locked()}")
+            return call(*args, **kwargs)
+
+        return run
+
+    monkeypatch.setattr(state.auth, "create_user", watching("create", create))
+    monkeypatch.setattr(state.auth, "update_user", watching("update", update))
+    admin = small["admin"]
+    (department,) = admin.put("/admin/org-departments", json=org_body(estimating())).json()["data"][
+        "departments"
+    ]
+    created = admin.post("/admin/users", json=estimator(department["id"]))
+    assert created.status_code == 200, created.text
+    moved = admin.patch(f"/admin/users/{created.json()['data']['user']['id']}", json={"department": "legal"})
+    assert moved.status_code == 200, moved.text
+    assert held == ["create:True", "update:True"]

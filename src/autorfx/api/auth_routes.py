@@ -250,14 +250,15 @@ def users(state: State) -> dict:
 
 
 def _create(state: AppState, admin: Viewer, body: CreateBody) -> UserRecord:
-    user = state.auth.create_user(
-        body.username,
-        body.password,
-        display_name=body.display_name,
-        role=body.role,
-        department=body.department,
-        must_change=True,
-    )
+    with state.org.held():  # a department save cannot drop the department before this commits
+        user = state.auth.create_user(
+            body.username,
+            body.password,
+            display_name=body.display_name,
+            role=body.role,
+            department=body.department,
+            must_change=True,
+        )
     detail = f"role={user.role} department={user.department}"
     state.audit.record("user_create", actor=admin.username, target=user.username, detail=detail)
     return user
@@ -271,13 +272,14 @@ async def create_user(body: CreateBody, admin: AdminViewer, state: State) -> dic
 @admin_router.patch("/users/{user_id}")
 def update_user(user_id: str, body: PatchBody, admin: AdminViewer, state: State) -> dict:
     sent = body.model_fields_set
-    user = state.auth.update_user(
-        user_id,
-        role=body.role if "role" in sent else UNSET,
-        department=body.department if "department" in sent else UNSET,
-        disabled=body.disabled if "disabled" in sent else UNSET,
-        display_name=body.display_name if "display_name" in sent else UNSET,
-    )
+    with state.org.held():  # as in _create
+        user = state.auth.update_user(
+            user_id,
+            role=body.role if "role" in sent else UNSET,
+            department=body.department if "department" in sent else UNSET,
+            disabled=body.disabled if "disabled" in sent else UNSET,
+            display_name=body.display_name if "display_name" in sent else UNSET,
+        )
     detail = (
         f"{','.join(sorted(sent))}: role={user.role} department={user.department} disabled={user.disabled}"
     )
