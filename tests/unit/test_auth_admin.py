@@ -488,3 +488,25 @@ def test_the_viewer_carries_its_areas_so_a_changed_scope_drops_open_screens(smal
     assert client.get("/auth/me").json()["data"]["viewer"]["areas"] == ["quality"]
     assert admin.get("/auth/me").json()["data"]["viewer"]["areas"] is None
     assert small["quality"].get("/auth/me").json()["data"]["viewer"]["areas"] == ["quality"]
+
+
+def test_a_company_department_saves_the_company_settings_only_with_cost_visibility(small: Accounts):
+    """auth-rbac §2, §3a: a company department follows the same rule as a rule department: it reads and
+    saves the company settings when its cost visibility is on, and neither when it is off."""
+    admin = small["admin"]
+    saved = admin.put("/admin/org-departments", json=org_body(estimating(cost_visible=True)))
+    (department,) = saved.json()["data"]["departments"]
+    assert admin.post("/admin/users", json=estimator(department["id"])).status_code == 200
+    client = small.anonymous()
+    assert login(client, "estimator", "temporary password").status_code == 200
+    assert change_password(client, "temporary password", "a brand new password").status_code == 200
+
+    company = client.get("/company")
+    assert company.status_code == 200, company.text
+    body = {key: company.json()["data"][key] for key in ("settings", "profile", "prices")}
+    assert client.put("/company", json=body).status_code == 200
+
+    off = admin.put("/admin/org-departments", json=org_body({**department, "cost_visible": False}))
+    assert off.status_code == 200, off.text
+    assert error_of(client.get("/company")) == (403, "forbidden")
+    assert error_of(client.put("/company", json=body)) == (403, "forbidden")

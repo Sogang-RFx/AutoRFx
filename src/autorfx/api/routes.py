@@ -24,6 +24,7 @@ from autorfx.api.bounded import bounded
 from autorfx.api.chat_context import ChatBody, chat_context
 from autorfx.api.scoping import CurrentRfq, RfqView, job_view, rfq_data, rfq_list
 from autorfx.api.security import (
+    CompanyEditor,
     CurrentGroup,
     CurrentScope,
     CurrentViewer,
@@ -335,16 +336,11 @@ def company(state: State, group: CurrentGroup) -> dict:
 
 
 @router.put("/company")
-def save_company(body: CompanyBody, viewer: CurrentViewer, state: State, group: CurrentGroup) -> dict:
+def save_company(body: CompanyBody, viewer: CompanyEditor, state: State) -> dict:
     """Replace the settings, profile and price table as a whole; stored answers are kept.
 
     Whoever may read them may save them: the cost departments keep the price table themselves.
     """
-    try:
-        _cost_visible(group)
-    except ApiError:
-        state.audit.record("company_save", actor=viewer.username, outcome="denied")
-        raise
     try:
         state.company.replace(body.model_dump())
     except CompanyError as exc:

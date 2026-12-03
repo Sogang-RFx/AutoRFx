@@ -16,6 +16,7 @@ from fastapi.responses import JSONResponse
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from autorfx import access
 from autorfx.api.state import ApiError, AppState
 from autorfx.auth import AuthError, PolicyError, Viewer, can_manage, can_upload, scope_of
 from autorfx.auth import Scope as AccessScope
@@ -212,3 +213,17 @@ async def current_group(scope: CurrentScope) -> Group:
 
 
 CurrentGroup = Annotated[Group, Depends(current_group)]
+
+
+def company_editor(viewer: CurrentViewer, scope: CurrentScope, state: State) -> Viewer:
+    """Whoever may read the company settings may save them: every cost-visible account, not only an
+    administrator. A dependency, so the refusal comes before the body is read."""
+    try:
+        access.assert_cost_visible(scope.group)
+    except access.AccessDenied as exc:
+        state.audit.record("company_save", actor=viewer.username, outcome="denied")
+        raise ApiError(403, "forbidden", str(exc)) from exc
+    return viewer
+
+
+CompanyEditor = Annotated[Viewer, Depends(company_editor)]

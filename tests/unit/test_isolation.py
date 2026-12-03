@@ -643,6 +643,9 @@ def test_answers_are_remembered_for_whoever_runs_the_pre_cost(api: Api):
     for name in COST_VISIBLE:
         assert accounts[name].post("/precost", json={**body, "remember": False}).status_code == 200
         assert remembered(accounts) == set(), name
+    for name in NO_COST:
+        assert error_of(accounts[name].post("/precost", json=body)) == (403, "forbidden"), name
+        assert remembered(accounts) == set(), name
     for name in members:
         response = accounts[name].post("/precost", json=body)
         assert response.status_code == 200, response.text
@@ -673,7 +676,12 @@ def test_every_cost_department_saves_the_company_settings_and_nobody_else(api: A
             assert error_of(response) == (403, "forbidden"), name
             assert not [w for w in OWNERS if w in response.text]
             assert f"saved by {name}" not in json.dumps(data_of(accounts, "admin", "/company"))
+            # refused before the body is read: a malformed one says nothing about the expected fields
+            malformed = accounts[name].put("/company", json={"settings": "x"})
+            assert error_of(malformed) == (403, "forbidden"), name
+            assert "settings" not in malformed.text
     assert accounts["admin"].put("/company", json=body).status_code == 200
     entries = accounts["admin"].get("/admin/audit").json()["data"]["entries"]
-    saves = {(e["actor"], e["outcome"]) for e in entries if e["event"] == "company_save"}
-    assert saves == {(n, "ok") for n in COST_VISIBLE} | {(n, "denied") for n in NO_COST}
+    saves = [(e["actor"], e["outcome"]) for e in entries if e["event"] == "company_save"]
+    assert set(saves) == {(n, "ok") for n in COST_VISIBLE} | {(n, "denied") for n in NO_COST}
+    assert all(saves.count((n, "denied")) == 2 for n in NO_COST), "each refusal is written down"
