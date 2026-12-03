@@ -11,18 +11,18 @@
 
 ## 2. 역할과 범위
 
-| 계정 | 역할 | 조항 범위 | 금액 조항 | 업로드 | 회사 설정 저장 | 계정 관리 |
-|---|---|---|---|---|---|---|
-| admin | admin | 전체 | 봄 | O | O | O |
-| sales | member | 전체 (`receives_all`) | 봄 | O | X | X |
-| purchasing, costing | member | 자기 부서 | 봄 | X | X | X |
-| development, quality, production_engineering, logistics, legal | member | 자기 부서 | 못 봄 | X | X | X |
+| 계정 | 역할 | 조항 범위 | 금액 조항·사전원가·회사 설정 | 업로드 | 계정 관리 |
+|---|---|---|---|---|---|
+| admin | admin | 전체 | 봄 | O | O |
+| sales | member | 전체 (`receives_all`) | 봄 | O | X |
+| purchasing, costing | member | 자기 부서 | 봄 | X | X |
+| development, quality, production_engineering, logistics, legal | member | 자기 부서 | 못 봄 | X | X |
 
 - 조항이 범위 안이라는 것: 계정의 부서가 그 조항의 주관 또는 참조 부서이거나, 부서가 `receives_all`이다. 부서 속성은 `data/rules/departments.yaml`에서 읽고 코드에 박지 않는다. 업로드 가능 = admin 또는 `receives_all` 부서.
 - 업무 영역 키워드는 보안 판정에 쓰지 않는다.
 - 범위 밖이거나 금액을 볼 수 없는 조항은 **자물쇠 행**이 된다: `kind, clause_id, source_doc, section_id`만. 이유는 구분하지 않는다.
 - 예외 하나: 금액 열람 부서와 admin의 사전원가(`/precost-setup`, `/precost`, `price-sheet` 경로)는 RFQ 전체를 입력으로 쓰고 그 근거를 보여준다. 부서마다 판정이 달라지지 않게 하기 위해서다. 원문 PDF는 이 예외에 들어가지 않는다.
-- 사전원가 답변 기억(`remember`)은 admin만 저장된다. 다른 계정의 `remember: true`는 오류 없이 저장하지 않는다.
+- 회사 설정(단가표·프로필·비율, `/settings/company`)과 사전원가 답변 기억(`remember`)은 금액을 보는 계정이면 누구나 읽고 저장한다. admin 전용이 아니다. 저장은 감사 기록(`company_save`)에 계정 이름과 함께 남고, 금액을 못 보는 계정의 저장 시도는 403과 `denied` 기록이 된다.
 
 ## 3. 백엔드 모듈
 
@@ -82,8 +82,7 @@ class AuthStore(work_dir, *, department_ids, now=time.time):
 | `GET /admin/audit` | admin | 최근 200건 |
 | `GET /rfqs` | 로그인 | `{id, name, status: done\|running\|failed\|stale, created_at, file_count}` 목록 |
 | `POST /rfqs` | 업로드 가능 계정 | 지금과 같음, 아니면 403 |
-| `PUT /company` | admin | 지금과 같음 |
-| `GET /company`, `/precost*`, `price-sheet*` | 금액 열람 | 지금과 같음 |
+| `GET /company`, `PUT /company`, `/precost*`, `price-sheet*` | 금액 열람 | 지금과 같음 |
 | 그 밖의 `/rfqs/{id}/...` | 로그인 | 범위 적용 |
 
 없앤다: `/org/departments`(누구나 부서를 바꾸던 경로), 모든 `team` 쿼리와 본문 값, `meta.teams`, `meta.work_areas`. 회사 부서는 §3a에서 admin 전용으로 되살린다.

@@ -47,7 +47,7 @@ def small(tmp_path: Path, ruleset: Ruleset) -> Iterator[Accounts]:
 # ── account management ──────────────────────────────────────────────────────
 def admin_routes(app) -> list[tuple[str, str]]:  # type: ignore[no-untyped-def]
     found = [(m, p) for m, p in routes_of(app) if p.startswith("/admin") and m not in ("HEAD", "OPTIONS")]
-    return sorted([*found, ("PUT", "/company")])
+    return sorted(found)
 
 
 BODIES = {
@@ -66,7 +66,7 @@ BODIES = {
 
 @pytest.mark.parametrize("name", DEPARTMENTS)
 def test_members_cannot_manage_anything(api: Accounts, name: str):
-    """auth-rbac §2: every /admin route and saving the company settings, for every department."""
+    """auth-rbac §2: every /admin route, for every department."""
     accounts, rfq_id = api, "rfq-000000000000"
     client = accounts[name]
     own = client.get("/auth/me").json()["data"]["viewer"]["user_id"]
@@ -74,8 +74,6 @@ def test_members_cannot_manage_anything(api: Accounts, name: str):
     assert len(routes) >= 8
     for method, path in routes:
         body = BODIES.get((method, shape(path)))
-        if path == "/company":
-            body = {"settings": {}, "profile": {}, "prices": []}
         response = client.request(method, filled(path, rfq_id, own), json=body)
         assert error_of(response) == (403, "forbidden"), (method, path)
     assert client.get("/auth/me").json()["data"]["viewer"]["role"] == "member"

@@ -99,8 +99,6 @@ export default function PrecostPage() {
 
 // ── the workbench ───────────────────────────────────────────────────────────
 function Workbench({ setup, company, rfqId }: { setup: Setup; company: Company; rfqId: string }) {
-  // Answers are remembered for the next RFQ only when an administrator gives them (docs/auth-rbac.md §2).
-  const remembers = useViewer().can_manage;
   const [form, setFormState] = useState<Form>(() => initialForm(setup, company));
   const [volumes, setVolumes] = useState<VolumeRow[]>(() => initialVolumes(setup));
   const [items, setItems] = useState<ItemRow[]>(() => initialItems(setup));
@@ -153,7 +151,7 @@ function Workbench({ setup, company, rfqId }: { setup: Setup; company: Company; 
     setIsBusy(true);
     setError(null);
     try {
-      setResult(await rfqApi.precost({ rfq_id: rfqId, inputs: built.inputs, resolved, remember: remembers }));
+      setResult(await rfqApi.precost({ rfq_id: rfqId, inputs: built.inputs, resolved, remember: true }));
     } catch (err) {
       setError({ message: describeError(err), forbidden: isForbidden(err) });
     } finally {
@@ -313,7 +311,6 @@ function Workbench({ setup, company, rfqId }: { setup: Setup; company: Company; 
                 key={r.key}
                 r={r}
                 department={departmentLabel(r.department)}
-                remembered={remembers}
                 value={answers[r.key]}
                 onChange={(a) => setAnswers((p) => ({ ...p, [r.key]: a }))}
               />
@@ -330,8 +327,7 @@ function Workbench({ setup, company, rfqId }: { setup: Setup; company: Company; 
             ))}
           </ul>
           <p className="text-label text-ink-muted">
-            &lsquo;모름&rsquo;은 탈락시키지 않지만 Go를 조건부로 낮춥니다. {" "}
-            {remembers ? "사실 질문의 예/아니오는 다음 RFQ에도 씁니다." : "여기서 고른 답은 이번 계산에만 쓰이고, 저장은 관리자만 합니다."}
+            &lsquo;모름&rsquo;은 탈락시키지 않지만 Go를 조건부로 낮춥니다. 사실 질문의 예/아니오는 다음 RFQ에도 씁니다.
           </p>
         </Step>
 

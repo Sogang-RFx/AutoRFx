@@ -24,7 +24,6 @@ from autorfx.api.bounded import bounded
 from autorfx.api.chat_context import ChatBody, chat_context
 from autorfx.api.scoping import CurrentRfq, RfqView, job_view, rfq_data, rfq_list
 from autorfx.api.security import (
-    AdminViewer,
     CurrentGroup,
     CurrentScope,
     CurrentViewer,
@@ -33,7 +32,7 @@ from autorfx.api.security import (
     current_viewer,
 )
 from autorfx.api.state import ApiError, AppState, discard, now_ms
-from autorfx.auth import Scope, can_manage
+from autorfx.auth import Scope
 from autorfx.chat.service import answer_question
 from autorfx.export import rtm_workbook
 from autorfx.ingest import ACCEPT, IngestError
@@ -336,8 +335,16 @@ def company(state: State, group: CurrentGroup) -> dict:
 
 
 @router.put("/company")
-def save_company(body: CompanyBody, viewer: AdminViewer, state: State) -> dict:
-    """Replace the settings, profile and price table as a whole; stored answers are kept."""
+def save_company(body: CompanyBody, viewer: CurrentViewer, state: State, group: CurrentGroup) -> dict:
+    """Replace the settings, profile and price table as a whole; stored answers are kept.
+
+    Whoever may read them may save them: the cost departments keep the price table themselves.
+    """
+    try:
+        _cost_visible(group)
+    except ApiError:
+        state.audit.record("company_save", actor=viewer.username, outcome="denied")
+        raise
     try:
         state.company.replace(body.model_dump())
     except CompanyError as exc:
@@ -517,7 +524,7 @@ def decide_word(body: WordBody, viewer: CurrentViewer, state: State, group: Curr
 
 
 @router.post("/precost")
-def precost(body: PrecostBody, viewer: CurrentViewer, state: State, scope: CurrentScope) -> dict:
+def precost(body: PrecostBody, state: State, scope: CurrentScope) -> dict:
     _cost_visible(scope.group)
     context = _context(state, body.rfq_id, scope)
     try:
@@ -535,7 +542,7 @@ def precost(body: PrecostBody, viewer: CurrentViewer, state: State, scope: Curre
         raise ApiError(
             422, "invalid_request", "계산할 수 없는 크기의 값이 있습니다. 입력을 확인해 주세요."
         ) from exc
-    if body.remember and can_manage(viewer):  # others may ask for it; nothing is stored
+    if body.remember:  # every account that reaches this line is cost-visible
         facts = [
             StoredAnswer(
                 key=c["key"], label=c["question"], answer=_answer(c["answer"]), saved_on=date.today()

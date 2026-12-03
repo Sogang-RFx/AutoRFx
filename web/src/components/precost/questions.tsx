@@ -32,14 +32,11 @@ export const ANSWERS: { value: Answer; label: string }[] = [
 export function Question({
   r,
   department,
-  remembered,
   value,
   onChange,
 }: {
   r: RequirementCheck;
   department: string;
-  /** A fact answered by this account is kept for the next RFQ. */
-  remembered: boolean;
   value: Answer | undefined;
   onChange: (a: Answer) => void;
 }) {
@@ -48,7 +45,7 @@ export function Question({
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-dense font-medium text-ink">{r.question}</span>
         <span className="rounded-chip border border-line px-1.5 text-label text-ink-muted">
-          {r.kind === "fact" ? remembered ? "사실 · 저장됨" : "사실" : "판단 · 매번"}
+          {r.kind === "fact" ? "사실 · 저장됨" : "판단 · 매번"}
         </span>
       </div>
       <div className="flex flex-wrap items-center gap-2">
