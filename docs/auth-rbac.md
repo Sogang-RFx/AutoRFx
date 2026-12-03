@@ -88,17 +88,17 @@ class AuthStore(work_dir, *, department_ids, now=time.time):
 
 없앤다: `/org/departments`(누구나 부서를 바꾸던 경로), 모든 `team` 쿼리와 본문 값, `meta.teams`, `meta.work_areas`. 회사 부서는 §3a에서 admin 전용으로 되살린다.
 
-`viewer` 모양: `{user_id, username, display_name, role, department, department_label, group, full_scope, can_upload, can_manage, must_change_password}`.
+`viewer` 모양: `{user_id, username, display_name, role, department, department_label, group, full_scope, areas, can_upload, can_manage, must_change_password}`. `areas`는 보이는 업무 영역(룰셋 부서 id, 정렬)이고 전체 범위면 `null`이다. 화면의 범위 키에 들어가므로, 회사 부서의 업무 영역만 바뀌어도 열려 있던 화면의 자료를 버린다.
 
 ## 3a. 회사 부서 (admin이 임의로 추가)
 
 룰셋의 부서(`data/rules/departments.yaml`)는 그대로 두고, admin이 회사 고유의 부서를 더 만들 수 있다. 부서마다 **받을 업무 영역**(룰셋 부서 id)을 고르고, 금액 열람은 기본 꺼짐이다. 조항이 어느 업무 영역으로 분류됐는지는 바뀌지 않고 다시 분석하지도 않는다.
 
 - 저장: `work/_org/departments.json`(`autorfx/org.py`, 통째로 교체, 원자적 쓰기). 읽지 못하면 부서가 없는 것으로 보고, 그 부서의 계정은 범위가 없어 막힌다(거부가 기본).
-- 읽기 실패는 빈 목록과 구분한다(`OrgStore.load_error`, 응답의 `load_error`). 그 상태에서 저장하면 읽지 못한 파일을 `departments.json.bad-<시각>`으로 옮긴 뒤에 쓴다.
+- 읽기 실패는 빈 목록과 구분한다(`OrgStore.load_error`, 응답의 `load_error`). 그 상태에서 저장하면 새 목록을 임시 파일에 먼저 쓰고, 읽지 못한 파일을 `departments.json.bad-<시각>`으로 복사해 둔 다음, 한 번의 원자적 이름 바꾸기로 교체한다(목록 파일이 사라지는 순간이 없다). 파일을 찾는 것부터 실패해도(권한, 인코딩) 서버는 뜨고 회사 부서 계정만 막힌다.
 - 계정은 룰셋 부서와 같은 방식으로 회사 부서 id(`org-<12자리 hex>`, 서버가 만든다)를 `department`로 가진다. `AuthStore`는 요청 때마다 알려진 부서 목록을 다시 묻는다.
-- 범위(`policy.scope_of`): 받을 업무 영역의 합집합, 금액 열람은 그 부서 설정. 회사 부서는 모든 조항을 받지 않으므로 업로드할 수 없다.
-- 경로(admin만): `GET /admin/org-departments` → `{departments, areas}`(`areas`는 고를 수 있는 업무 영역), `PUT /admin/org-departments` 전체 목록 교체(`id: null`은 새 부서). 저장 뒤 룰셋에도 새 목록에도 없는 부서를 가진 계정이 남으면 409 `department_in_use`(메모리 목록이 아니라 계정 기준, 저장 잠금 안에서 검사). 저장은 감사 기록에 남는다.
+- 범위(`policy.scope_of`): 받을 업무 영역의 합집합, 금액 열람은 그 부서 설정. 회사 부서의 계정은 업로드할 수 없다. 영업처럼 모든 조항을 받는 영역을 고르면 모든 조항을 보지만(SPEC US10 시나리오 1) `full_scope`는 거짓으로 남아 원문 PDF는 범위판을 받는다.
+- 경로(admin만): `GET /admin/org-departments` → `{departments, areas}`(`areas`는 고를 수 있는 업무 영역), `PUT /admin/org-departments` 전체 목록 교체(`id: null`은 새 부서). 저장 뒤 룰셋에도 새 목록에도 없는 부서를 가진 계정이 남으면 409 `department_in_use`(메모리 목록이 아니라 계정 기준, 저장 잠금 안에서 검사). 계정 생성·변경도 같은 잠금 안에서 부서를 확인하고 저장한다(`AuthStore(placing=OrgStore.held)`, 비밀번호 해시는 잠금 밖). 서버는 한 프로세스로만 뜬다(`autorfx serve`가 `workers=1`로 고정). 저장은 감사 기록에 남는다.
 - `GET /meta`의 `departments`에 회사 부서가 `areas`와 함께 들어가므로 계정 생성·변경 화면이 그대로 고를 수 있다.
 - 웹: `/admin/departments`(관리자 화면의 "회사 부서 추가·설정" 링크).
 
