@@ -1,11 +1,18 @@
 """Company departments (SPEC US10, §7; docs/auth-rbac.md §3a).
 
 An administrator names the company's own departments and picks, for each, which
-rule departments ("업무 영역", ``data/rules/departments.yaml``) it receives.
-Classification never changes: clauses keep their rule departments, and a company
-department sees the union of its areas. Cost visibility is off unless switched on,
-so a new department fails closed. A company department never receives every RFQ,
-so its accounts cannot upload.
+functions ("기능", ``data/rules/work_areas.yaml``) it receives. A clause belongs to
+every function whose keywords appear in its text, and a company department sees the
+clauses of the functions it picked. Nothing is reanalysed: rule departments stay as
+they are and still decide what rule-department accounts see. Cost visibility is off
+unless switched on, so a new department fails closed.
+
+Two switches widen a department, both off by default: ``receives_all`` (every clause, whatever its
+functions) and ``can_upload`` (may upload RFQs, which implies every clause: who uploads a package sees
+all of it). Either makes the picked functions irrelevant.
+
+Lists saved before functions held rule department ids or earlier topic ids; they are
+read as the functions those name (:func:`upgrade_areas`) and saved that way next time.
 
 Accounts point at a department by id, exactly as they do for a rule department.
 The list lives in ``work/_org/departments.json`` and is replaced as a whole. The
@@ -34,6 +41,7 @@ from pydantic import Field, ValidationError
 
 from autorfx.models import Group, Model
 from autorfx.rules import Ruleset
+from autorfx.work_areas import canonical_area
 
 log = logging.getLogger(__name__)
 
@@ -50,8 +58,13 @@ class OrgError(ValueError):
 class OrgDepartment(Model):
     id: str = Field(pattern=ID_PATTERN)
     label: str = Field(min_length=1, max_length=MAX_LABEL)
-    areas: tuple[str, ...] = Field(min_length=1)
+    areas: tuple[str, ...] = ()
+    """Functions it receives; may be empty only when it receives every clause."""
     cost_visible: bool = False
+    receives_all: bool = False
+    """Every clause, whatever its functions (like the rule department that receives every RFQ)."""
+    can_upload: bool = False
+    """May upload RFQs; always together with ``receives_all``."""
 
     @property
     def group(self) -> Group:
@@ -68,13 +81,26 @@ def _new_id(taken: set[str]) -> str:
     return candidate
 
 
+def upgrade_areas(areas: Sequence[str], ruleset: Ruleset) -> tuple[str, ...]:
+    """Areas of a saved list as function ids: a rule department id becomes the functions it mainly
+    receives, an earlier topic id the function that holds it. Anything else is left for validation."""
+    functions = ruleset.work_areas
+    upgraded: list[str] = []
+    for area in areas:
+        if ruleset.department(area) is not None and functions.area(area) is None:
+            upgraded += functions.of_department(area)
+        else:
+            upgraded.append(canonical_area(functions, area))
+    return tuple(dict.fromkeys(upgraded))
+
+
 def validate(
     raw: Sequence[dict], *, ruleset: Ruleset, current: Sequence[OrgDepartment]
 ) -> tuple[OrgDepartment, ...]:
     """Check a whole list and give new departments an id. Raises :class:`OrgError`."""
     if len(raw) > MAX_DEPARTMENTS:
         raise OrgError(f"부서는 {MAX_DEPARTMENTS}개까지 둘 수 있습니다.")
-    known_areas = set(ruleset.department_ids)
+    known_areas = set(ruleset.work_areas.ids)
     known_ids = {d.id for d in current}
     taken = set(known_ids)
     seen_labels: set[str] = set()
@@ -90,11 +116,25 @@ def validate(
             raise OrgError(f"'{label}': 같은 이름의 부서가 두 번 있습니다.")
         seen_labels.add(label.casefold())
 
+        flags = {}
+        switches = (
+            ("cost_visible", "금액 열람"),
+            ("receives_all", "모든 조항"),
+            ("can_upload", "업로드 허용"),
+        )
+        for key, name in switches:
+            value = item.get(key, False)
+            if not isinstance(value, bool):
+                raise OrgError(f"'{label}': {name} 값이 올바르지 않습니다.")
+            flags[key] = value
+        # Who uploads a package sees all of it.
+        flags["receives_all"] = flags["receives_all"] or flags["can_upload"]
+
         areas = tuple(dict.fromkeys(str(a) for a in item.get("areas") or ()))
-        if not areas:
-            raise OrgError(f"'{label}': 받을 업무 영역을 하나 이상 고르세요.")
+        if not areas and not flags["receives_all"]:
+            raise OrgError(f"'{label}': 받을 기능을 하나 이상 고르거나 '모든 조항'을 켜세요.")
         if unknown := [a for a in areas if a not in known_areas]:
-            raise OrgError(f"'{label}': 없는 업무 영역입니다 ({', '.join(unknown)}).")
+            raise OrgError(f"'{label}': 없는 기능입니다 ({', '.join(unknown)}).")
 
         given = item.get("id")
         if given is None:
@@ -106,10 +146,7 @@ def validate(
         taken.add(dept_id)
         seen_ids.add(dept_id)
 
-        cost_visible = item.get("cost_visible", False)
-        if not isinstance(cost_visible, bool):
-            raise OrgError(f"'{label}': 금액 열람 값이 올바르지 않습니다.")
-        result.append(OrgDepartment(id=dept_id, label=label, areas=areas, cost_visible=cost_visible))
+        result.append(OrgDepartment(id=dept_id, label=label, areas=areas, **flags))
     return tuple(result)
 
 
@@ -130,7 +167,10 @@ class OrgStore:
             if not self.path.is_file():
                 return ()
             stored = _Stored.model_validate_json(self.path.read_text(encoding="utf-8"))
-            raw = [d.model_dump(mode="json") for d in stored.departments]
+            raw = [
+                {**d.model_dump(mode="json"), "areas": list(upgrade_areas(d.areas, self._ruleset))}
+                for d in stored.departments
+            ]
             return validate(raw, ruleset=self._ruleset, current=stored.departments)
         except (OSError, UnicodeDecodeError, ValidationError, OrgError) as exc:
             # Fails closed: without the list every company team is unknown, so restricted (RBAC-03).

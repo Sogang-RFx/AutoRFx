@@ -9,12 +9,13 @@ import { useState } from "react";
 import { AccountPanel } from "@/components/admin/account-panel";
 import { AuditLog } from "@/components/admin/audit-log";
 import { CreateAccount } from "@/components/admin/create-account";
-import { ScopeTable } from "@/components/admin/scope-table";
 import { UsersTable } from "@/components/admin/users-table";
 import { PageHeader } from "@/components/shell/page-header";
+import { IconWarn } from "@/components/ui/icons";
 import { ErrorState, ForbiddenState, Panel, Skeleton } from "@/components/ui/primitives";
 import { rfqApi } from "@/lib/rfq/provider";
 import { useViewer } from "@/lib/rfq/session";
+import { isCompanyDepartment } from "@/lib/rfq/scope";
 import { useMeta } from "@/lib/rfq/use-meta";
 import { useResource } from "@/lib/rfq/use-resource";
 
@@ -52,6 +53,19 @@ function Accounts() {
         </Link>
       </p>
       {meta.error && <ErrorState message={`부서 정보를 불러오지 못했습니다. ${meta.error}`} />}
+      {meta.data && !meta.departments.some(isCompanyDepartment) && (
+        <p
+          className="flex max-w-192 flex-wrap items-center gap-x-2 gap-y-1 rounded-control bg-warn-tint px-3 py-2 text-dense text-warn"
+          role="status"
+          data-testid="no-company-departments"
+        >
+          <IconWarn size={14} className="shrink-0" />
+          <span className="text-ink">회사 부서가 없어 계정에 지정할 부서가 없습니다. 먼저 부서를 추가하세요.</span>
+          <Link href="/admin/departments" className="font-semibold text-ink underline">
+            부서 추가하기
+          </Link>
+        </p>
+      )}
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Panel title={`계정 ${list.length}개`} labelId="users-title">
           {users.status === "loading" && <Skeleton lines={6} />}
@@ -81,7 +95,6 @@ function Accounts() {
           <CreateAccount departments={meta.departments} onCreated={reload} />
         )}
       </div>
-      <ScopeTable departments={meta.departments} note={meta.data?.assumption_note ?? null} />
       <AuditLog version={version} onReload={reload} />
     </>
   );

@@ -8,7 +8,12 @@ import type { Department, MaskedClause, Viewer } from "./contract";
 export const LOCKED_CLAUSE = "열람 권한이 없는 조항입니다";
 export const LOCKED_ISSUE = "열람 권한이 없는 이슈입니다";
 
-type VisibleItem = { kind: "clause"; primary_department: string; reference_departments: string[] };
+type VisibleItem = {
+  kind: "clause";
+  primary_department: string;
+  reference_departments: string[];
+  work_areas?: string[];
+};
 type Item = VisibleItem | MaskedClause;
 
 export const isCostVisible = (v: Viewer): boolean => v.group === "cost_visible";
@@ -45,4 +50,38 @@ export function departmentOptions(items: readonly Item[], departments: Departmen
     items.flatMap((i) => (i.kind === "clause" ? [i.primary_department, ...i.reference_departments] : [])),
   );
   return departments.filter((d) => present.has(d.id));
+}
+
+// ── functions ───────────────────────────────────────────────────────────────
+/** The functions of a clause the account may see, the most specific first; none when its text names none. */
+export const functionsOf = (item: VisibleItem): string[] => item.work_areas ?? [];
+
+/** View filter by function. Lock rows stay under every function: the filter must not tell whose they are. */
+export function inFunction(item: Item, fn: string | null): boolean {
+  if (!fn || item.kind === "masked") return true;
+  return functionsOf(item).includes(fn);
+}
+
+/** Functions of the clauses the account may see, in catalog order. */
+export function functionOptions<F extends { id: string }>(items: readonly Item[], functions: readonly F[]): F[] {
+  const present = new Set(items.flatMap((i) => (i.kind === "clause" ? functionsOf(i) : [])));
+  return functions.filter((f) => present.has(f.id));
+}
+
+// ── company departments ─────────────────────────────────────────────────────
+/** A department the administrator added (it lists the functions it receives); the rule ones are a template. */
+export const isCompanyDepartment = (d: Department): boolean => d.areas !== undefined;
+
+/** View filter by company department: one that receives every clause keeps all, the others the clauses of
+ * their functions. Lock rows stay under every department: the filter must not tell whose they are. */
+export function inCompanyDepartment(item: Item, department: Department | null): boolean {
+  if (!department || item.kind === "masked" || department.receives_all) return true;
+  const functions = functionsOf(item);
+  return (department.areas ?? []).some((area) => functions.includes(area));
+}
+
+/** Company departments with at least one clause the account may see, in the order the administrator saved. */
+export function companyOptions(items: readonly Item[], departments: readonly Department[]): Department[] {
+  const visible = items.filter((i) => i.kind === "clause");
+  return departments.filter((d) => isCompanyDepartment(d) && visible.some((i) => inCompanyDepartment(i, d)));
 }

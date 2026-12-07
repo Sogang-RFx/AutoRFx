@@ -25,11 +25,13 @@ def test_admin_and_the_receiving_department_have_the_full_scope(ruleset: Ruleset
 
 
 @pytest.mark.parametrize("name", LIMITED)
-def test_a_department_has_its_own_area_only(ruleset: Ruleset, name: str):
-    """RBAC-01: one department, and cost clauses only when the rule files say so."""
+def test_a_department_sees_the_functions_assigned_to_it(ruleset: Ruleset, name: str):
+    """RBAC-01: the functions work_areas.yaml assigns to the department, and cost clauses only when the
+    rule files say so. Routing to the department no longer counts."""
     scope = scope_for(name, ruleset)
     cost = name in COST_VISIBLE
-    assert scope.areas == frozenset({name}) and not scope.is_full
+    assert scope.functions == frozenset(ruleset.work_areas.of_department(name)) and scope.functions
+    assert scope.areas == frozenset() and not scope.is_full
     assert (scope.cost_visible, scope.group) == (cost, "cost_visible" if cost else "cost_restricted")
 
 
@@ -64,13 +66,15 @@ def test_policy_errors_are_permission_errors():
 
 
 def test_a_scope_has_no_defaults():
-    """auth-rbac §3: a scope is never built by accident: both parts must be said."""
+    """auth-rbac §3: a scope is never built by accident: every part must be said."""
     with pytest.raises(TypeError):
         policy().Scope()
     with pytest.raises(TypeError):
         policy().Scope(cost_visible=True)
     with pytest.raises(TypeError):
         policy().Scope(areas=None)
+    with pytest.raises(TypeError):
+        policy().Scope(cost_visible=True, areas=None)
 
 
 def test_a_scope_and_a_viewer_cannot_be_changed(ruleset: Ruleset):
@@ -85,8 +89,11 @@ def test_a_scope_and_a_viewer_cannot_be_changed(ruleset: Ruleset):
 def test_every_area_without_cost_is_not_the_full_scope():
     """INV-8, fail closed: "all areas" that may not see cost must not get the canonical PDF or the
     unfiltered sentences."""
-    assert policy().Scope(cost_visible=False, areas=None).is_full is False
-    assert policy().Scope(cost_visible=True, areas=frozenset({"quality"})).is_full is False
+    assert policy().Scope(cost_visible=False, areas=None, functions=frozenset()).is_full is False
+    assert (
+        policy().Scope(cost_visible=True, areas=frozenset({"quality"}), functions=frozenset()).is_full
+        is False
+    )
 
 
 def test_the_receiving_department_is_read_from_the_rules(ruleset: Ruleset):
@@ -100,10 +107,10 @@ def test_the_receiving_department_is_read_from_the_rules(ruleset: Ruleset):
         }
     )
     quality, sales, legal = (scope_for(n, changed) for n in ("quality", "sales", "legal"))
-    assert quality.cost_visible is False and quality.is_full is False
-    assert quality.areas is None or quality.areas == frozenset(changed.department_ids)
-    assert sales.areas == frozenset({"sales"}) and sales.cost_visible is False
-    assert legal.cost_visible is True and legal.areas == frozenset({"legal"})
+    assert quality.cost_visible is False and quality.is_full is False and quality.areas is None
+    assigned = changed.work_areas.of_department
+    assert sales.functions == frozenset(assigned("sales")) and sales.cost_visible is False
+    assert legal.cost_visible is True and legal.functions == frozenset(assigned("legal"))
     assert policy().can_upload(viewer("quality"), changed, None) is True
     assert policy().can_upload(viewer("sales"), changed, None) is False
 

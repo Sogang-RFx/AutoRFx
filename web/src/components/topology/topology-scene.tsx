@@ -190,7 +190,7 @@ export default function TopologyScene(props: TopologySceneProps) {
               chosen?.kind === "department" && chosen.index === i ? "font-semibold text-accent" : "text-ink",
             )}
           >
-            {d.label} <span className="tabular text-ink-muted">{d.lead}</span>
+            {d.label} <span className="tabular text-ink-muted">{d.count}</span>
           </button>
         ))}
         {hoverLabel && (

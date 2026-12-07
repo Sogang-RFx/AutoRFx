@@ -28,11 +28,13 @@ from auth_helpers import (
 from autorfx.analysis import RuleOnlyProvider
 from autorfx.pipeline import load_rfq, run_pipeline
 from autorfx.rules import Ruleset
+from autorfx.work_areas import matching_areas
 from contract_schema import assert_valid
 from factories import precost_inputs
 from isolation_package import (
     BARE_HEADING,
     BEYOND_TEXT,
+    BRELF,
     COST,
     FIFTH,
     FILES,
@@ -40,6 +42,7 @@ from isolation_package import (
     LAST_NAME,
     OWNED_HEADING,
     OWNERS,
+    READERS,
     ROUTING,
     SHEET,
     foreign,
@@ -158,8 +161,9 @@ def everything(accounts: Accounts, rfq_id: str, name: str) -> dict[str, str]:
 
 # ── preconditions ───────────────────────────────────────────────────────────
 def test_the_package_is_routed_as_these_tests_assume(tmp_path, ruleset: Ruleset):
-    """Precondition (green before the change): the rules judge every clause as ``ROUTING`` says and the
-    sentinels stand where ``OWNERS`` says; otherwise everything below would prove nothing."""
+    """Precondition (green before the change): the rules judge every clause as ``ROUTING`` says, the
+    functions give ``READERS``, and the sentinels stand where ``OWNERS`` says; otherwise everything below
+    would prove nothing."""
     workspace = run_pipeline(
         make_isolation_package(tmp_path / "in"),
         name="isolation",
@@ -180,25 +184,35 @@ def test_the_package_is_routed_as_these_tests_assume(tmp_path, ruleset: Ruleset)
         for c in data.clauses
     }
     assert found == ROUTING
-    # Who reads a word, derived from the routing and the rule files, equals the written table.
+    # Who a clause belongs to, derived from its text and the functions of the rule files.
+    functions = ruleset.work_areas
+    readers = {
+        c.clause_id: frozenset(
+            n for n in LIMITED if set(matching_areas(functions, c.text)) & set(functions.of_department(n))
+        )
+        for c in data.clauses
+    }
+    assert readers == READERS
+    # Who reads a word, derived from the functions and the rule files, equals the written table.
     for word, owners in OWNERS.items():
         holders = [c for c in data.clauses if word in c.text or (c.kind == "table" and word == c.title)]
         if word in (*BEYOND_TEXT, BARE_HEADING, FIRST_NAME, LAST_NAME):
             assert not holders, word
             continue
         (clause,) = holders
-        primary, reference, cost = found[clause.clause_id]
-        readers = {d for d in (primary, *reference) if d in LIMITED}
+        cost = found[clause.clause_id][2]
+        reading = set(READERS[clause.clause_id])
         if cost:
-            readers &= set(COST_VISIBLE)
-        assert readers == owners, word
+            reading &= set(COST_VISIBLE)
+        assert reading == owners, word
     assert all(sum(w in OWNERS and n in OWNERS[w] for w in OWNERS) for n in LIMITED), "each owns a word"
     issues = {i.id: i for i in data.consistency.issues}
     assert set(issues) == {"c-salt_spray_hours", "m-annex-77"}
     conflict = issues["c-salt_spray_hours"]
     assert len(conflict.evidence) == 4 and FIFTH in conflict.detail
-    owners = {found[f"d02:{e.locus.section_id}"][0] for e in conflict.evidence}
-    assert owners == {"quality"}, "quality sees all four kept sentences, but not the fifth clause"
+    kept = {f"d02:{e.locus.section_id}" for e in conflict.evidence}
+    assert {n for k in kept for n in READERS[k]} == {"quality", "production_engineering"}
+    assert READERS["d02:1.8"] >= {"quality", "production_engineering"}, "they see all five clauses"
     title = next(c for c in data.clauses if c.clause_id == "d01:2.1").title
     assert OWNED_HEADING in title and found["d01:2.1"][0] == "logistics"
     assert BARE_HEADING in next(c for c in data.clauses if c.clause_id == "d01:3.1").title
@@ -240,13 +254,13 @@ def test_a_department_receives_all_of_its_own(api: Api, name: str):
 
 @pytest.mark.parametrize("name", ACCOUNTS)
 def test_each_account_sees_exactly_the_clauses_of_its_scope(api: Api, name: str):
-    """auth-rbac §2: the visible rows are the routed ones, every other clause is a lock, in order."""
+    """auth-rbac §2: the rows of the account's functions are visible, every other one a lock, in order."""
     accounts, rfq_id = api
     items = data_of(accounts, name, f"/rfqs/{rfq_id}/clauses")["clauses"]
     rows = data_of(accounts, name, f"/rfqs/{rfq_id}/rtm")["rows"]
     assert len(items) == len(rows) == len(ROUTING)
     for (clause_id, (primary, reference, cost)), item, row in zip(ROUTING.items(), items, rows, strict=True):
-        sees = name in FULL or (name in (primary, *reference) and (not cost or name in COST_VISIBLE))
+        sees = name in FULL or (name in READERS[clause_id] and (not cost or name in COST_VISIBLE))
         assert item["kind"] == row["kind"] == ("clause" if sees else "masked"), (name, clause_id)
         assert item["clause_id"] == row["clause_id"]
         if sees:
@@ -295,7 +309,7 @@ def test_a_lock_does_not_say_why(api: Api, name: str):
     assert set(cost) == set(other) and COST not in json.dumps(items)
 
 
-@pytest.mark.parametrize("name", [n for n in LIMITED if n != "purchasing"])
+@pytest.mark.parametrize("name", [n for n in LIMITED if n not in OWNERS[SHEET]])
 def test_opaque_ids_are_not_a_hash_anyone_can_compute(api: Api, name: str):
     """auth-rbac §4: the id of a front matter and of a sheet (its name) and of an issue is a keyed hash."""
     accounts, rfq_id = api
@@ -323,7 +337,7 @@ def test_opaque_ids_are_stable(api: Api):
 @pytest.mark.parametrize("name", LIMITED)
 def test_an_issue_is_shown_only_to_who_sees_all_its_evidence(api: Api, name: str):
     """auth-rbac §4: the missing annex is legal's; the conflict names five values and is nobody's: quality
-    sees the four kept sentences, but the title and detail could name the fifth."""
+    and production engineering see every clause, but four kept sentences may hide the rest (MAX_EVIDENCE)."""
     accounts, rfq_id = api
     response = accounts[name].get(f"/rfqs/{rfq_id}/consistency")
     assert_valid("consistency", response.json())
@@ -617,9 +631,10 @@ def test_pre_cost_uses_the_whole_rfq_for_every_cost_department(api: Api):
     fields = {c["field"]: c for c in setups["purchasing"]["cost_inputs"]["candidates"]}
     cited = fields["target_price"]["evidence"]["finding"]["citations"][0]
     assert fields["target_price"]["value"] == "7.31"
-    assert (cited["source_doc"], cited["section_id"]) == ("d02", "1.3"), "a clause purchasing cannot open"
+    assert (cited["source_doc"], cited["section_id"]) == ("d02", "1.3")
     assert ISO in json.dumps(setups["purchasing"]), "asked because of a clause of quality"
-    assert COST not in "\n".join(everything(accounts, rfq_id, "purchasing").values())
+    # The quality clause behind that question is one purchasing cannot open anywhere else.
+    assert BRELF not in "\n".join(everything(accounts, rfq_id, "purchasing").values())
 
 
 def remembered(accounts: Accounts) -> set[str]:

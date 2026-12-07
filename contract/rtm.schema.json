@@ -104,6 +104,12 @@
                       "verified",
                       "unverified"
                     ]
+                  },
+                  "work_areas": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   }
                 },
                 "required": [

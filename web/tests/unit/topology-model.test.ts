@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildModel } from "@/lib/topology/model";
 import {
   DEPARTMENTS,
+  companyDepartment,
   clausesOf,
   consistencyOf,
   documentOf,
@@ -14,10 +15,10 @@ function model(consistency = null as ReturnType<typeof consistencyOf> | null) {
   return buildModel({
     files: documentOf("d01", "d02").files,
     clauses: clausesOf(
-      visibleClause({ id: "1", file: "d01", lead: "purchasing", refs: ["quality"] }),
+      visibleClause({ id: "1", file: "d01", functions: ["buy", "qa"] }),
       maskedClause("2", "d01"),
-      visibleClause({ id: "3", file: "d02", lead: "quality", flag: "일방 해지" }),
-      visibleClause({ id: "4", file: "d02", lead: "purchasing", refs: ["legal", "quality"] }),
+      visibleClause({ id: "3", file: "d02", functions: ["qa"], flag: "일방 해지" }),
+      visibleClause({ id: "4", file: "d02", functions: ["buy", "law", "qa"] }),
     ).clauses,
     consistency,
     departments: DEPARTMENTS,
@@ -33,46 +34,83 @@ describe("buildModel", () => {
     ]);
   });
 
-  it("orders departments by the rules and counts lead and reference separately", () => {
+  it("keeps the departments in the order the administrator saved them and counts the clauses each receives", () => {
     const m = model();
-    expect(m.departments.map((d) => [d.id, d.label, d.lead, d.ref])).toEqual([
-      ["quality", "품질", 1, 2],
-      ["purchasing", "구매", 2, 0],
-      ["legal", "법무", 0, 1],
+    expect(m.departments.map((d) => [d.id, d.label, d.count])).toEqual([
+      ["quality", "품질", 3],
+      ["purchasing", "구매", 2],
+      ["legal", "법무", 1],
     ]);
   });
 
-  it("draws one edge per visible clause, from the clause to its lead department", () => {
+  it("draws one edge from a clause to each department that receives it", () => {
     const m = model();
-    expect(m.edges).toHaveLength(3);
-    for (const e of m.edges) expect(m.clauses[e.clause].lead).toBe(e.department);
+    expect(m.edges).toHaveLength(6);
+    for (const e of m.edges) expect(m.clauses[e.clause].to).toContain(e.department);
+    expect(m.clauses[3].to).toEqual([0, 1, 2]);
+  });
+
+  it("sends every clause to a department that receives all clauses", () => {
+    const all = companyDepartment("all", "영업", [], { receives_all: true });
+    const m = buildModel({
+      files: documentOf("d01").files,
+      clauses: [visibleClause({ id: "1", file: "d01" }), visibleClause({ id: "2", file: "d01", functions: ["qa"] })],
+      consistency: null,
+      departments: [DEPARTMENTS[0], all],
+    });
+    expect(m.departments.map((d) => [d.id, d.count])).toEqual([
+      ["quality", 1],
+      ["all", 2],
+    ]);
+    expect(m.unrouted).toBe(0);
+  });
+
+  it("counts a clause no department receives, and draws no edge for it", () => {
+    const m = buildModel({
+      files: documentOf("d01").files,
+      clauses: [visibleClause({ id: "1", file: "d01", functions: ["elsewhere"] }), visibleClause({ id: "2", file: "d01", functions: ["qa"] })],
+      consistency: null,
+      departments: DEPARTMENTS,
+    });
+    expect(m.unrouted).toBe(1);
+    expect(m.edges).toHaveLength(1);
+    expect(m.clauses[0].to).toEqual([]);
   });
 
   it("gives a hidden clause no department, no title and no edge (INV-8)", () => {
     const m = model();
     const hidden = m.clauses[1];
-    expect(hidden).toMatchObject({ isVisible: false, lead: null, refs: [], title: "", number: "", priority: null, redFlag: null });
+    expect(hidden).toMatchObject({ isVisible: false, to: [], title: "", number: "", priority: null, redFlag: null });
     expect(m.edges.some((e) => e.clause === 1)).toBe(false);
     expect(m.hiddenClauses).toBe(1);
   });
 
-  it("does not guess a department the rules do not know", () => {
+  it("draws only the departments that receive a clause", () => {
     const m = buildModel({
       files: documentOf("d01").files,
-      clauses: [visibleClause({ id: "1", file: "d01", lead: "zeta" }), visibleClause({ id: "2", file: "d01", lead: "alpha" })],
+      clauses: [visibleClause({ id: "1", file: "d01", functions: ["law"] })],
       consistency: null,
       departments: DEPARTMENTS,
     });
-    expect(m.departments.map((d) => [d.id, d.label])).toEqual([
-      ["alpha", "alpha"],
-      ["zeta", "zeta"],
-    ]);
+    expect(m.departments.map((d) => d.id)).toEqual(["legal"]);
+    expect(m.clauses[0].to).toEqual([0]);
+  });
+
+  it("draws no department when the company has none", () => {
+    const m = buildModel({
+      files: documentOf("d01").files,
+      clauses: [visibleClause({ id: "1", file: "d01", functions: ["qa"] })],
+      consistency: null,
+      departments: [],
+    });
+    expect(m.departments).toEqual([]);
+    expect(m.unrouted).toBe(1);
   });
 
   it("adds a file only the clauses name after the package files", () => {
     const m = buildModel({
       files: documentOf("d01").files,
-      clauses: [visibleClause({ id: "1", file: "d09", lead: "quality" })],
+      clauses: [visibleClause({ id: "1", file: "d09", functions: ["qa"] })],
       consistency: null,
       departments: DEPARTMENTS,
     });

@@ -28,8 +28,8 @@ def open_store(folder: Path):  # type: ignore[no-untyped-def]
     return store_module().AuthStore(folder, department_ids=DEPARTMENTS)
 
 
-def seed(store, ruleset: Ruleset, memo: Path):  # type: ignore[no-untyped-def]
-    return import_module("autorfx.auth.seed").seed_accounts(store, ruleset, memo)
+def seed(store, ruleset: Ruleset, memo: Path, **options: object):  # type: ignore[no-untyped-def]
+    return import_module("autorfx.auth.seed").seed_accounts(store, ruleset, memo, **options)
 
 
 def passwords_in(memo: Path) -> dict[str, list[str]]:
@@ -58,25 +58,24 @@ def working(store, memo: Path) -> dict[str, list[str]]:  # type: ignore[no-untyp
     return out
 
 
-def test_one_account_per_department_and_one_administrator(tmp_path: Path, ruleset: Ruleset):
-    """auth-rbac §7: the user name is the department id; nobody is asked to change the password."""
-    store = open_store(tmp_path / "work")
-    seed(store, ruleset, tmp_path / "ACCOUNTS.local.md")
-    users = {u.username: u for u in store.list_users()}
-    assert set(users) == set(ACCOUNTS) and len(users) == 9
-    assert (users["admin"].role, users["admin"].department) == ("admin", None)
-    for name in DEPARTMENTS:
-        assert (users[name].role, users[name].department) == ("member", name)
-    assert not any(u.must_change_password or u.disabled for u in users.values())
+def test_seeding_makes_only_the_administrator_who_must_change_the_password(tmp_path: Path, ruleset: Ruleset):
+    """auth-rbac §7: department accounts are made by the administrator in the admin screen."""
+    store, memo = open_store(tmp_path / "work"), tmp_path / "ACCOUNTS.local.md"
+    (admin,) = seed(store, ruleset, memo)
+    assert (admin.username, admin.role, admin.department) == ("admin", "admin", None)
+    assert admin.must_change_password and not admin.disabled
+    assert [u.username for u in store.list_users()] == ["admin"]
+    text = memo.read_text(encoding="utf-8")
+    assert "admin: 처음 로그인할 때 새 비밀번호를 정해야 합니다." in text and "/admin" in text
+    assert set(working(store, memo)) == {"admin"}
 
 
-def test_the_memo_has_one_password_per_account_that_logs_in(tmp_path: Path, ruleset: Ruleset):
-    """auth-rbac §7: random passwords, all different, in a file only its owner can read."""
+def test_the_memo_has_the_password_that_logs_in(tmp_path: Path, ruleset: Ruleset):
+    """auth-rbac §7: a random password, in a file only its owner can read, and nowhere else."""
     store, memo = open_store(tmp_path / "work"), tmp_path / "ACCOUNTS.local.md"
     seed(store, ruleset, memo)
     found = working(store, memo)
-    assert set(found) == set(ACCOUNTS) and all(len(v) == 1 for v in found.values()), found.keys()
-    assert len({v[0] for v in found.values()}) == 9
+    assert set(found) == {"admin"} and len(found["admin"]) == 1, found.keys()
     assert stat.S_IMODE(memo.stat().st_mode) == 0o600
     for path in (p for p in (tmp_path / "work" / "_auth").rglob("*") if p.is_file()):
         assert not any(v[0].encode() in path.read_bytes() for v in found.values()), path.name
@@ -96,30 +95,31 @@ def test_seeding_again_changes_nothing(tmp_path: Path, ruleset: Ruleset):
     store, memo = open_store(tmp_path / "work"), tmp_path / "ACCOUNTS.local.md"
     seed(store, ruleset, memo)
     before = memo.read_bytes()
-    quality = next(u for u in store.list_users() if u.username == "quality")
-    store.set_password(quality.id, "changed by hand 1", must_change=False)
-    seed(store, ruleset, memo)
-    assert store.authenticate("quality", "changed by hand 1", "10.0.0.1").id == quality.id
-    assert memo.read_bytes() == before and len(store.list_users()) == 9
+    admin = next(u for u in store.list_users() if u.username == "admin")
+    store.set_password(admin.id, "changed by hand 1", must_change=False)
+    assert seed(store, ruleset, memo) == ()
+    assert store.authenticate("admin", "changed by hand 1", "10.0.0.1").id == admin.id
+    assert memo.read_bytes() == before and len(store.list_users()) == 1
 
 
-def test_only_the_missing_accounts_are_created_and_appended(tmp_path: Path, ruleset: Ruleset):
-    """auth-rbac §7: an existing memo is kept as it is and only new accounts are added to it."""
+def test_only_the_missing_administrator_is_created_and_appended(tmp_path: Path, ruleset: Ruleset):
+    """auth-rbac §7: an existing memo is kept as it is, other accounts are not touched, and only the
+    administrator that was missing is added."""
     store, memo = open_store(tmp_path / "work"), tmp_path / "ACCOUNTS.local.md"
-    for name in ("admin", "quality"):
-        store.create_user(
-            name,
-            f"my own password {name}",
-            display_name=name,
-            role="admin" if name == "admin" else "member",
-            department=None if name == "admin" else name,
-            must_change=False,
-        )
+    store.create_user(
+        "quality",
+        "my own password quality",
+        display_name="quality",
+        role="member",
+        department="quality",
+        must_change=False,
+    )
     memo.write_text("my notes stay\n", encoding="utf-8")
     memo.chmod(0o644)
-    seed(store, ruleset, memo)
+    (created,) = seed(store, ruleset, memo)
+    assert created.username == "admin"
     assert memo.read_text(encoding="utf-8").startswith("my notes stay\n")
-    assert set(working(store, memo)) == set(ACCOUNTS) - {"admin", "quality"}
+    assert set(working(store, memo)) == {"admin"}
     assert store.authenticate("quality", "my own password quality", "10.0.0.1")
     assert stat.S_IMODE(memo.stat().st_mode) == 0o600, "an older, readable memo is closed"
 
@@ -164,8 +164,8 @@ SEED_SCRIPT = textwrap.dedent(
 
 
 def test_two_processes_seeding_at_once_create_each_account_once(tmp_path: Path, ruleset: Ruleset):
-    """auth-rbac §7: both end well; every account exists once, and the memo has exactly the password of
-    the account that was created, not the one the other process made up."""
+    """auth-rbac §7: both end well; the administrator exists once, and the memo has exactly the password
+    of the account that was created, not the one the other process made up."""
     work, memo, go = tmp_path / "work", tmp_path / "ACCOUNTS.local.md", tmp_path / "go"
     work.mkdir()
     script = tmp_path / "seed_once.py"
@@ -191,10 +191,10 @@ def test_two_processes_seeding_at_once_create_each_account_once(tmp_path: Path, 
             process.kill()
     assert [p.returncode for p in running] == [0, 0], errors
     store = open_store(work)
-    assert sorted(u.username for u in store.list_users()) == sorted(ACCOUNTS)
+    assert [u.username for u in store.list_users()] == ["admin"]
     found = working(store, memo)
-    assert set(found) == set(ACCOUNTS) and all(len(v) == 1 for v in found.values())
-    assert {name: len(v) for name, v in passwords_in(memo).items()} == dict.fromkeys(ACCOUNTS, 1)
+    assert set(found) == {"admin"} and len(found["admin"]) == 1
+    assert {name: len(v) for name, v in passwords_in(memo).items()} == {"admin": 1}
     assert stat.S_IMODE(memo.stat().st_mode) == 0o600
 
 
@@ -256,7 +256,7 @@ def test_a_reset_works_for_an_account_in_a_company_department(
     from autorfx.org import OrgStore
 
     (department,) = OrgStore(data_dir / "work", ruleset).replace(
-        [{"id": None, "label": "견적팀", "areas": ["quality", "purchasing"], "cost_visible": False}]
+        [{"id": None, "label": "견적팀", "areas": ["production-approval", "sourcing"], "cost_visible": False}]
     )
     store = store_module().AuthStore(data_dir / "work", department_ids=(*DEPARTMENTS, department.id))
     store.create_user(
@@ -286,7 +286,7 @@ def test_a_reset_works_while_the_company_department_list_cannot_be_read(
 
     org = OrgStore(data_dir / "work", ruleset)
     (department,) = org.replace(
-        [{"id": None, "label": "견적팀", "areas": ["quality"], "cost_visible": False}]
+        [{"id": None, "label": "견적팀", "areas": ["production-approval"], "cost_visible": False}]
     )
     store = store_module().AuthStore(data_dir / "work", department_ids=(*DEPARTMENTS, department.id))
     store.create_user(
@@ -311,16 +311,23 @@ def test_a_reset_works_while_the_company_department_list_cannot_be_read(
     assert org.path.read_text(encoding="utf-8") == "{ not json", "a reset never rewrites the list"
 
 
-def test_seeding_from_the_command_line_creates_the_accounts(
+def test_seeding_from_the_command_line_creates_the_administrator(
     data_dir: Path, capsys: pytest.CaptureFixture[str]
 ):
-    """auth-rbac §7: ``users seed``; the passwords go to the memo, not to the terminal."""
+    """auth-rbac §7: ``users seed``; only admin, the password goes to the memo, not to the terminal."""
     assert run_cli("users", "seed") == 0
     out = capsys.readouterr()
     store = open_store(data_dir / "work")
-    assert len(store.list_users()) == 9
+    assert [u.username for u in store.list_users()] == ["admin"]
     memos = list(data_dir.parent.rglob("ACCOUNTS.local.md"))
     assert len(memos) == 1, "the memo is written where the command runs"
-    found = working(store, memos[0])
-    assert set(found) == set(ACCOUNTS)
-    assert not any(v[0] in out.out + out.err for v in found.values())
+    (password,) = working(store, memos[0])["admin"]
+    assert password not in out.out + out.err
+    assert "/admin" in out.out, "the terminal says where department accounts are made"
+
+
+def test_seeding_has_no_department_option(data_dir: Path, capsys: pytest.CaptureFixture[str]):
+    """The rule departments are a template only: no account is seeded into one."""
+    assert run_cli("users", "seed", "--with-departments") != 0
+    capsys.readouterr()
+    assert open_store(data_dir / "work").list_users() == ()

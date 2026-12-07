@@ -21,7 +21,7 @@ SHARED = "wurzelpand"
 COST = "vextholm"
 """In a cost-sensitive clause that is routed to quality too."""
 OWNED_HEADING = "kwondrelt"
-"""The title of a clause of one department, inherited by a child of another."""
+"""The title of a press clause (production engineering, purchasing), inherited by a logistics child."""
 BARE_HEADING = "jesplovar"
 """A heading that belongs to no clause, above a visible child."""
 FIFTH = "96187 h"
@@ -42,22 +42,22 @@ OWNERS: dict[str, frozenset[str]] = {
     ZANDER: frozenset(),
     MOKTH: frozenset({"development"}),
     BRELF: frozenset({"quality"}),
-    CUVIN: frozenset({"production_engineering"}),
+    CUVIN: frozenset({"production_engineering", "purchasing"}),
     GHOLT: frozenset({"logistics"}),
     FYRN: frozenset({"costing"}),
     SHARED: frozenset({"logistics", "legal"}),
-    OWNED_HEADING: frozenset({"production_engineering"}),
+    OWNED_HEADING: frozenset({"production_engineering", "purchasing"}),
     BARE_HEADING: frozenset(),
     HUXB: frozenset({"legal"}),
-    DWELM: frozenset({"purchasing"}),
-    COST: frozenset({"costing"}),
-    FIFTH: frozenset({"logistics"}),
+    DWELM: frozenset({"purchasing", "development", "production_engineering"}),
+    COST: frozenset({"costing", "purchasing"}),
+    FIFTH: frozenset({"logistics", "quality", "production_engineering"}),
     ACTUAL_TEXT: frozenset({"development"}),
-    SHEET: frozenset({"purchasing"}),
+    SHEET: frozenset({"purchasing", "development", "production_engineering"}),
     LAST: frozenset(),
     LAST_NAME: frozenset(),
     FIRST_NAME: frozenset(
-        {"development", "quality", "production_engineering", "costing", "logistics", "legal"}
+        {"development", "quality", "production_engineering", "purchasing", "costing", "logistics", "legal"}
     ),
     **dict.fromkeys(BEYOND_TEXT, frozenset()),
 }
@@ -91,12 +91,39 @@ ROUTING: dict[str, tuple[str, tuple[str, ...], bool]] = {
     "d02:1.5": ("quality", (), False),
     "d02:1.6": ("quality", (), False),
     "d02:1.7": ("quality", (), False),
-    "d02:1.8": ("logistics", (), False),
+    "d02:1.8": ("logistics", ("quality",), False),
     "d02:1.9": ("development", (), False),
     f"d03:{SHEET}": ("purchasing", (), False),
     "d04:1.1": ("sales", (), False),
 }
-"""Lead, reference departments and cost flag per clause, as the rules must judge them."""
+"""Lead, reference departments and cost flag per clause, as the rules must judge them. Shown on the rows;
+it no longer decides who sees a clause (READERS does)."""
+
+READERS: dict[str, frozenset[str]] = {
+    "d01:0": frozenset(),
+    "d01:1.1": frozenset({"development"}),
+    "d01:1.2": frozenset({"quality"}),
+    "d01:1.3": frozenset({"production_engineering", "purchasing"}),
+    "d01:1.4": frozenset({"logistics"}),
+    "d01:1.5": frozenset({"costing", "legal"}),
+    "d01:1.6": frozenset({"legal", "logistics"}),
+    "d01:2": frozenset({"production_engineering", "purchasing"}),
+    "d01:2.1": frozenset({"logistics"}),
+    "d01:3.1": frozenset({"logistics"}),
+    "d02:1.1": frozenset({"legal"}),
+    "d02:1.2": frozenset({"development", "production_engineering", "purchasing"}),
+    "d02:1.3": frozenset({"costing", "purchasing", "quality"}),
+    "d02:1.4": frozenset({"production_engineering", "quality"}),
+    "d02:1.5": frozenset({"production_engineering", "quality"}),
+    "d02:1.6": frozenset({"production_engineering", "quality"}),
+    "d02:1.7": frozenset({"production_engineering", "quality"}),
+    "d02:1.8": frozenset({"logistics", "production_engineering", "quality"}),
+    "d02:1.9": frozenset({"development"}),
+    f"d03:{SHEET}": frozenset({"development", "production_engineering", "purchasing"}),
+    "d04:1.1": frozenset(),
+}
+"""Limited accounts whose department receives a function the clause names (work_areas.yaml), before the
+cost rule: the clause is theirs."""
 
 MAIN = (
     f"General remarks {ZANDER} on the cover.",
@@ -122,7 +149,7 @@ EXTRA = (
     "1.5 Salt spray 240 h until red rust, checked in the audit.",
     "1.6 Salt spray 480 h until red rust, checked in the audit.",
     "1.7 Salt spray 720 h until red rust, checked in the audit.",
-    f"1.8 Salt spray {FIFTH} for packaging, container, freight and shipping.",
+    f"1.8 Salt spray {FIFTH} before freight and shipping.",
 )
 LASTLY = (
     "1 Part four",
@@ -211,9 +238,32 @@ class FileOf:
 FILES = (
     FileOf(
         "d01",
-        frozenset({"development", "quality", "production_engineering", "costing", "logistics", "legal"}),
+        frozenset(
+            {
+                "development",
+                "quality",
+                "production_engineering",
+                "purchasing",
+                "costing",
+                "logistics",
+                "legal",
+            }
+        ),
     ),
-    FileOf("d02", frozenset({"development", "quality", "purchasing", "costing", "logistics", "legal"})),
-    FileOf("d03", frozenset({"purchasing"})),
+    FileOf(
+        "d02",
+        frozenset(
+            {
+                "development",
+                "quality",
+                "production_engineering",
+                "purchasing",
+                "costing",
+                "logistics",
+                "legal",
+            }
+        ),
+    ),
+    FileOf("d03", frozenset({"development", "production_engineering", "purchasing"})),
     FileOf("d04", frozenset()),
 )

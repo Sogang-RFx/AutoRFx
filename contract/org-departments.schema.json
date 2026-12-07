@@ -22,7 +22,6 @@
                 "maxLength": 40
               },
               "areas": {
-                "minItems": 1,
                 "type": "array",
                 "items": {
                   "type": "string"
@@ -30,13 +29,21 @@
               },
               "cost_visible": {
                 "type": "boolean"
+              },
+              "receives_all": {
+                "type": "boolean"
+              },
+              "can_upload": {
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "label",
               "areas",
-              "cost_visible"
+              "cost_visible",
+              "receives_all",
+              "can_upload"
             ],
             "additionalProperties": false
           }
@@ -60,6 +67,52 @@
             "additionalProperties": false
           }
         },
+        "defaults": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "team_label": {
+                "type": "string"
+              },
+              "role": {
+                "type": "string"
+              },
+              "receives_all": {
+                "type": "boolean"
+              },
+              "cost_visible": {
+                "type": "boolean"
+              },
+              "can_upload": {
+                "type": "boolean"
+              },
+              "areas": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "team_label",
+              "role",
+              "receives_all",
+              "cost_visible",
+              "can_upload",
+              "areas"
+            ],
+            "additionalProperties": false
+          }
+        },
         "load_error": {
           "type": "boolean"
         }
@@ -67,6 +120,7 @@
       "required": [
         "departments",
         "areas",
+        "defaults",
         "load_error"
       ],
       "additionalProperties": false

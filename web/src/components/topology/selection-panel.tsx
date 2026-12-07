@@ -2,7 +2,7 @@
 /** The side panel: the chosen clause or department. Everything here comes from the responses; nothing is guessed. */
 import Link from "next/link";
 import { useState } from "react";
-import { Button, DepartmentChips, EmptyState, Panel, PriorityChip, RedFlagChip } from "@/components/ui/primitives";
+import { Button, EmptyState, Panel, PriorityChip, RedFlagChip } from "@/components/ui/primitives";
 import { IconArrowRight } from "@/components/ui/icons";
 import type { TopoClause, TopoModel } from "@/lib/topology/model";
 import type { Resolved } from "@/lib/topology/selection";
@@ -18,8 +18,6 @@ interface PanelProps {
 }
 
 function ClauseBody({ rfqId, model, clause }: { rfqId: string; model: TopoModel; clause: TopoClause }) {
-  const dept = (i: number) => model.departments[i];
-  const label = (id: string) => model.departments.find((d) => d.id === id)?.label ?? id;
   const file = model.files[clause.file];
   const href = `/rfq/${encodeURIComponent(rfqId)}/clauses?clause=${encodeURIComponent(clause.id)}`;
   return (
@@ -31,9 +29,11 @@ function ClauseBody({ rfqId, model, clause }: { rfqId: string; model: TopoModel;
         {clause.priority && <PriorityChip priority={clause.priority} />}
         {clause.redFlag && <RedFlagChip label={clause.redFlag.label} />}
       </div>
-      {clause.lead !== null && (
-        <DepartmentChips primary={dept(clause.lead).id} refs={clause.refs.map((r) => dept(r).id)} label={label} maxRefs={6} />
-      )}
+      <p className="text-dense text-ink" data-testid="receiving-departments">
+        {clause.to.length > 0
+          ? `받는 부서 ${clause.to.map((i) => model.departments[i].label).join(", ")}`
+          : "이 조항을 받는 회사 부서가 없습니다."}
+      </p>
       <Link
         href={href}
         className="inline-flex min-h-9 items-center gap-1 self-start text-dense font-medium text-accent hover:underline"
@@ -48,14 +48,14 @@ function ClauseBody({ rfqId, model, clause }: { rfqId: string; model: TopoModel;
 function DepartmentBody({ model, index, onPickClause }: { model: TopoModel; index: number; onPickClause: (id: string) => void }) {
   const [shown, setShown] = useState(LIST_STEP);
   const dept = model.departments[index];
-  const led = model.clauses.filter((c) => c.lead === index);
+  const led = model.clauses.filter((c) => c.to.includes(index));
   return (
     <div className="flex flex-col gap-3 p-4" data-testid="topology-department">
       <p className="text-dense text-ink-muted tabular">
-        주관 {dept.lead}개 · 참조 {dept.ref}개
+        받는 조항 {dept.count}개
       </p>
       {led.length === 0 ? (
-        <p className="text-dense text-ink-muted">이 부서가 주관하는 조항은 없습니다.</p>
+        <p className="text-dense text-ink-muted">이 부서가 받는 조항은 없습니다.</p>
       ) : (
         <ul className="flex flex-col">
           {led.slice(0, shown).map((c) => (
@@ -105,7 +105,7 @@ export function SelectionPanel({ rfqId, model, chosen, onPickClause, onClear }: 
     >
       {!chosen && (
         <EmptyState title="조항이나 부서를 고르세요">
-          <p>상자를 누르면 번호와 제목, 주관·참조 부서를 볼 수 있습니다. 부서를 고르면 그 부서로 가는 선이 강조됩니다.</p>
+          <p>상자를 누르면 번호와 제목, 받는 회사 부서를 볼 수 있습니다. 부서를 고르면 그 부서로 가는 선이 강조됩니다.</p>
         </EmptyState>
       )}
       {clause && <ClauseBody rfqId={rfqId} model={model} clause={clause} />}

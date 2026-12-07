@@ -84,6 +84,7 @@ def test_meta_describes_departments_engines_samples_and_limits(api: Api, ruleset
     assert len(data["departments"]) == 8
     assert [d["id"] for d in data["departments"] if d["receives_all"]] == ["sales"]
     assert "teams" not in data and "work_areas" not in data
+    assert [f["id"] for f in data["functions"]] == list(ruleset.work_areas.ids)
     assert data["engines"] == {
         "analysis": "rule-only",
         "translation": "none",
@@ -409,7 +410,7 @@ def test_cost_visible_account_sees_the_price_clause(api: Api):
 
 
 def test_a_department_sees_its_clauses_and_a_lock_for_every_other(api: Api):
-    """auth-rbac §2: own clauses (lead or reference) in full, the rest only as locked rows."""
+    """auth-rbac §2: the clauses of the department's functions in full, the rest only as locked rows."""
     accounts, rfq_id, _ = api
     expected = {
         "sales": ["d01:0", "d01:1.1", "d01:2.1", "d01:2.2", "d01:2.3", "d02:1.1", "d02:1.2"],
@@ -418,7 +419,7 @@ def test_a_department_sees_its_clauses_and_a_lock_for_every_other(api: Api):
         "legal": ["d01:2.3"],
         "costing": ["d01:2.2"],
         "quality": [],
-        "purchasing": [],
+        "purchasing": ["d01:2.2"],
         "production_engineering": [],
     }
     for name, own in expected.items():

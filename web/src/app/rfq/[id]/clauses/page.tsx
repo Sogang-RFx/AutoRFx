@@ -9,7 +9,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { SourceViewer } from "@/components/source-viewer/source-viewer";
 import { cx } from "@/components/ui/primitives";
-import { ClauseDetail, ClauseList, type DeptRole } from "@/components/workspace/clause-panels";
+import { ClauseDetail, ClauseList } from "@/components/workspace/clause-panels";
 import type { ClauseItem, Locus } from "@/lib/rfq/contract";
 import { rfqApi } from "@/lib/rfq/provider";
 import { useViewer } from "@/lib/rfq/session";
@@ -30,11 +30,10 @@ function firstLocus(c: ClauseItem | undefined): Locus | null {
 
 function Workspace({ rfqId }: { rfqId: string }) {
   const search = useSearchParams();
-  const { departments } = useMeta();
+  const { departments, functions } = useMeta();
 
   // The account is who is looking; the department is only a view of what they may see.
   const [department, setDepartment] = useState<string | null>(null);
-  const [role, setRole] = useState<DeptRole>("all");
   const [selected, setSelected] = useState<string | null>(null);
   const [target, setTarget] = useState<Locus | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
@@ -71,16 +70,14 @@ function Workspace({ rfqId }: { rfqId: string }) {
         error={clauses.error}
         clauses={items}
         provenance={provenance}
+        functions={functions}
         departments={departments}
         department={department}
         onDepartment={(d) => {
           setDepartment(d);
-          setRole("all");
           setSelected(null);
           setTarget(null);
         }}
-        role={role}
-        onRole={setRole}
         selected={selected}
         onSelect={select}
       />
@@ -88,7 +85,7 @@ function Workspace({ rfqId }: { rfqId: string }) {
         className="lg:hidden xl:flex"
         clause={current}
         provenance={provenance}
-        departments={departments}
+        functions={functions}
         target={target}
         onCite={setTarget}
       />
@@ -105,7 +102,7 @@ function Workspace({ rfqId }: { rfqId: string }) {
             className="w-full shadow-float"
             clause={current}
             provenance={provenance}
-            departments={departments}
+            functions={functions}
             target={target}
             onCite={setTarget}
             onClose={() => setIsDetailOpen(false)}

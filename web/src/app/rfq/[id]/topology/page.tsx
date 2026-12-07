@@ -1,7 +1,7 @@
 "use client";
 /**
- * RFQ flow map (docs/design/immersive-ui.md §4.5): files on the left, clauses in the middle, lead
- * departments on the right, one line from each clause to its lead department. Built only from the
+ * RFQ flow map (docs/design/immersive-ui.md §4.5): files on the left, clauses in the middle, the company
+ * departments on the right, one line from each clause to every department that receives it. Built only from the
  * clauses, the package files and the consistency response the other screens already use. The 3D scene is a
  * separate chunk behind a WebGL check; the same content is always available as tables.
  */
@@ -17,6 +17,7 @@ import { Button, EmptyState, ErrorState, ForbiddenState, Panel, Skeleton } from 
 import { usePackageFiles } from "@/lib/rfq/package-context";
 import { rfqApi } from "@/lib/rfq/provider";
 import { useViewer } from "@/lib/rfq/session";
+import { isCompanyDepartment } from "@/lib/rfq/scope";
 import { useMeta } from "@/lib/rfq/use-meta";
 import { useResource } from "@/lib/rfq/use-resource";
 import { computeLayout } from "@/lib/topology/layout";
@@ -62,6 +63,7 @@ function Topology({ rfqId }: { rfqId: string }) {
   const [wantsList, setWantsList] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
+  const companyDepartments = useMemo(() => meta.departments.filter(isCompanyDepartment), [meta.departments]);
   const settled = clauses.status !== "loading" && consistency.status !== "loading" && (meta.data !== null || meta.error !== null);
   const model = useMemo<TopoModel | null>(() => {
     if (clauses.status !== "ok" || !settled) return null;
@@ -69,9 +71,9 @@ function Topology({ rfqId }: { rfqId: string }) {
       files,
       clauses: clauses.data.data.clauses,
       consistency: consistency.status === "ok" ? consistency.data.data : null,
-      departments: meta.departments,
+      departments: companyDepartments,
     });
-  }, [clauses, consistency, files, meta.departments, settled]);
+  }, [clauses, consistency, files, companyDepartments, settled]);
   const layout = useMemo(() => (model ? computeLayout(model) : null), [model]);
   const chosen = model ? resolveSelection(model, selection) : null;
 
@@ -88,6 +90,12 @@ function Topology({ rfqId }: { rfqId: string }) {
     body = clauses.forbidden ? <ForbiddenState message={FORBIDDEN_TEXT} /> : <ErrorState message={LOAD_ERROR_TEXT} />;
   } else if (!model || !layout) {
     body = <Skeleton lines={10} />;
+  } else if (companyDepartments.length === 0) {
+    body = (
+      <EmptyState title="회사 부서가 아직 없습니다">
+        <p>관리자가 회사 부서를 추가하면 조항이 그 부서로 이어지는 모습을 볼 수 있습니다.</p>
+      </EmptyState>
+    );
   } else if (model.clauses.length === 0) {
     body = (
       <EmptyState title="표시할 조항이 없습니다">
@@ -134,7 +142,7 @@ function Topology({ rfqId }: { rfqId: string }) {
       )}
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_320px]">
         <Panel
-          title={showList ? "목록" : "조항에서 주관 부서로"}
+          title={showList ? "목록" : "조항에서 회사 부서로"}
           labelId="topology-title"
           provenance={clauses.status === "ok" ? clauses.data.provenance : undefined}
           bodyClassName="overflow-hidden"

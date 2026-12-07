@@ -38,11 +38,17 @@ class Viewer:
 class Scope:
     """What an account sees. ``areas`` are rule departments; ``None`` is every clause.
 
+    Otherwise a clause is seen when it is routed to one of ``areas`` or belongs to one of
+    ``functions`` (work_areas.yaml, matched on its text). Departments see by ``functions``:
+    a rule department the ones work_areas.yaml assigns to it, a company department the ones it
+    picked. ``areas`` stays for scopes built by hand (tests, tools); departments leave it empty.
+
     There are no defaults: a scope that was not decided cannot be built by accident.
     """
 
     cost_visible: bool
     areas: frozenset[str] | None
+    functions: frozenset[str]
 
     @property
     def is_full(self) -> bool:
@@ -60,7 +66,11 @@ class Placement:
     label: str
     cost_visible: bool
     areas: frozenset[str] | None
-    """Rule departments it receives; ``None`` receives every clause."""
+    """``None`` receives every clause; otherwise empty, and ``functions`` decides."""
+    functions: frozenset[str]
+    """Functions it receives: assigned in work_areas.yaml (rule department) or picked (company department)."""
+    can_upload: bool
+    """May upload RFQs: a rule department that receives every RFQ, or a company department allowed to."""
 
 
 def placement_of(department: str | None, ruleset: Ruleset, org: OrgStore | None) -> Placement | None:
@@ -73,10 +83,17 @@ def placement_of(department: str | None, ruleset: Ruleset, org: OrgStore | None)
         return None
     rule = ruleset.department(department)
     if rule is not None:
-        return Placement(rule.label, rule.cost_visible, None if rule.receives_all else frozenset({rule.id}))
+        if rule.receives_all:
+            return Placement(rule.label, rule.cost_visible, None, frozenset(), can_upload=True)
+        functions = frozenset(ruleset.work_areas.of_department(rule.id))
+        return Placement(rule.label, rule.cost_visible, frozenset(), functions, can_upload=False)
     company = org.find(department) if org is not None else None
     if company is not None:
-        return Placement(company.label, company.cost_visible, frozenset(company.areas))
+        if company.receives_all or company.can_upload:
+            upload = company.can_upload
+            return Placement(company.label, company.cost_visible, None, frozenset(), can_upload=upload)
+        functions = frozenset(company.areas)
+        return Placement(company.label, company.cost_visible, frozenset(), functions, can_upload=False)
     return None
 
 
@@ -91,17 +108,21 @@ def _placement(viewer: Viewer, ruleset: Ruleset, org: OrgStore | None) -> Placem
 
 def scope_of(viewer: Viewer, ruleset: Ruleset, org: OrgStore | None) -> Scope:
     if viewer.role == "admin":
-        return Scope(cost_visible=True, areas=None)
+        return Scope(cost_visible=True, areas=None, functions=frozenset())
     if viewer.role != "member":
         raise PolicyError("알 수 없는 역할의 계정입니다. 관리자에게 확인을 요청하세요.")
     placement = _placement(viewer, ruleset, org)
-    return Scope(cost_visible=placement.cost_visible, areas=placement.areas)
+    return Scope(cost_visible=placement.cost_visible, areas=placement.areas, functions=placement.functions)
 
 
 def can_upload(viewer: Viewer, ruleset: Ruleset, org: OrgStore | None) -> bool:
-    """Administrators and the departments that receive every RFQ."""
+    """Administrators, the rule department that receives every RFQ, and company departments allowed to."""
+    if viewer.role == "admin":
+        return True
     try:
-        return scope_of(viewer, ruleset, org).areas is None
+        if viewer.role != "member":
+            return False
+        return _placement(viewer, ruleset, org).can_upload
     except PolicyError:
         return False  # an account without a scope may do nothing
 

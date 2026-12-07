@@ -325,7 +325,7 @@ def org_body(*departments: dict) -> dict:
 
 
 def estimating(**change: object) -> dict:
-    areas = ["quality", "purchasing"]
+    areas = ["production-approval", "sourcing"]
     return {"id": None, "label": "견적팀", "areas": areas, "cost_visible": False, **change}
 
 
@@ -335,12 +335,19 @@ def test_an_added_department_can_be_given_to_an_account_and_sets_its_scope(small
     assert saved.status_code == 200, saved.text
     assert_valid("org-departments", saved.json())
     (department,) = saved.json()["data"]["departments"]
-    assert {a["id"] for a in saved.json()["data"]["areas"]} == set(DEPARTMENTS)
+    functions = list(small.state.ruleset.work_areas.ids)
+    assert [a["id"] for a in saved.json()["data"]["areas"]] == functions
+    defaults = {d["id"]: d for d in saved.json()["data"]["defaults"]}
+    assert set(defaults) == set(DEPARTMENTS) | {"sales"}
+    assert defaults["quality"]["areas"] == ["quality-system", "production-approval", "claims"]
+    assert (defaults["quality"]["team_label"], defaults["sales"]["areas"]) == ("품질팀", functions)
+    assert (defaults["sales"]["can_upload"], defaults["quality"]["can_upload"]) == (True, False)
 
     meta = admin.get("/meta").json()
     assert_valid("meta", meta)
     listed = {d["id"]: d for d in meta["data"]["departments"]}
-    assert listed[department["id"]]["areas"] == ["quality", "purchasing"]
+    assert listed[department["id"]]["areas"] == ["production-approval", "sourcing"]
+    assert listed[department["id"]]["area_labels"] == ["양산 승인·공정 품질", "소재·부품 조달"]
 
     body = {
         "username": "estimator",
@@ -387,6 +394,20 @@ def estimator(department_id: str) -> dict:
         "role": "member",
         "department": department_id,
     }
+
+
+def test_the_switches_are_saved_through_the_api(small: Accounts):
+    """'모든 조항' and '업로드 허용' come through the request; uploading keeps every clause on."""
+    admin = small["admin"]
+    body = org_body(
+        estimating(label="영업팀", areas=[], can_upload=True),
+        estimating(label="감사팀", areas=[], receives_all=True),
+    )
+    saved = admin.put("/admin/org-departments", json=body)
+    assert saved.status_code == 200, saved.text
+    assert_valid("org-departments", saved.json())
+    flags = [(d["label"], d["receives_all"], d["can_upload"]) for d in saved.json()["data"]["departments"]]
+    assert flags == [("영업팀", True, True), ("감사팀", True, False)]
 
 
 def test_a_list_that_could_not_be_read_cannot_strand_its_accounts(small: Accounts):
@@ -481,13 +502,16 @@ def test_the_viewer_carries_its_areas_so_a_changed_scope_drops_open_screens(smal
     assert change_password(client, "temporary password", "a brand new password").status_code == 200
     me = client.get("/auth/me").json()
     assert_valid("viewer", me)
-    assert me["data"]["viewer"]["areas"] == ["purchasing", "quality"]
+    assert me["data"]["viewer"]["areas"] == ["production-approval", "sourcing"]
 
-    narrowed = admin.put("/admin/org-departments", json=org_body({**department, "areas": ["quality"]}))
+    narrowed = admin.put(
+        "/admin/org-departments", json=org_body({**department, "areas": ["production-approval"]})
+    )
     assert narrowed.status_code == 200, narrowed.text
-    assert client.get("/auth/me").json()["data"]["viewer"]["areas"] == ["quality"]
+    assert client.get("/auth/me").json()["data"]["viewer"]["areas"] == ["production-approval"]
     assert admin.get("/auth/me").json()["data"]["viewer"]["areas"] is None
-    assert small["quality"].get("/auth/me").json()["data"]["viewer"]["areas"] == ["quality"]
+    rule = sorted(small.state.ruleset.work_areas.of_department("quality"))
+    assert small["quality"].get("/auth/me").json()["data"]["viewer"]["areas"] == rule
 
 
 def test_a_company_department_saves_the_company_settings_only_with_cost_visibility(small: Accounts):

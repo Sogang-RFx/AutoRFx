@@ -333,14 +333,19 @@ def keyword_pattern(term: str) -> str:
 
 
 class WorkArea(Model):
+    """A function (기능): what a company department picks and a clause belongs to by its keywords."""
+
     id: str = Field(pattern=r"^[a-z][a-z-]*$")
     label: str
+    departments: tuple[str, ...] = ()
+    """Rule departments that mainly receive it; an earlier company setting of such a department is read
+    as these functions."""
     topics: dict[str, tuple[str, ...]] = Field(min_length=1)
-    """The narrower topics the area groups (the earlier area ids) -> their keywords."""
+    """The narrower topics the function groups (the earlier area ids) -> their keywords."""
 
 
 class WorkAreaRules(Model):
-    """Work areas a company department receives (work_areas.yaml)."""
+    """Functions a company department receives (work_areas.yaml)."""
 
     areas: tuple[WorkArea, ...] = Field(min_length=1)
     _patterns: dict[str, tuple[tuple[re.Pattern[str], int], ...]] = PrivateAttr(default_factory=dict)
@@ -370,6 +375,17 @@ class WorkAreaRules(Model):
     def patterns(self) -> dict[str, tuple[tuple[re.Pattern[str], int], ...]]:
         """Area id -> (compiled keyword, weight), in catalog order."""
         return self._patterns
+
+    @property
+    def ids(self) -> tuple[str, ...]:
+        return tuple(a.id for a in self.areas)
+
+    def area(self, area_id: str) -> WorkArea | None:
+        return next((a for a in self.areas if a.id == area_id), None)
+
+    def of_department(self, department_id: str) -> tuple[str, ...]:
+        """The functions a rule department mainly receives, in catalog order."""
+        return tuple(a.id for a in self.areas if department_id in a.departments)
 
 
 ColumnRole = Literal["no", "part", "description", "spec", "quantity", "unit", "months", "price", "total"]
@@ -463,6 +479,9 @@ class Ruleset(Model):
                 raise ValueError(f"entities.yaml '{entity.id}': 없는 부서 '{entity.department}'")
         if unknown := set(self.sensitivity.cost_entities) - entity_ids:
             raise ValueError(f"sensitivity.yaml: 없는 엔터티 {sorted(unknown)}")
+        for area in self.work_areas.areas:
+            if unknown := set(area.departments) - known:
+                raise ValueError(f"work_areas.yaml '{area.id}': 없는 부서 {sorted(unknown)}")
         dept = self.sensitivity.boilerplate_department
         if dept is not None and dept not in known:
             raise ValueError(f"sensitivity.yaml: 없는 부서 '{dept}'")

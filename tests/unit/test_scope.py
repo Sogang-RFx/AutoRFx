@@ -1,4 +1,8 @@
-"""What a scope sees of a package, at the level of :mod:`autorfx.access` (docs/auth-rbac.md §2, §4)."""
+"""What a scope sees of a package, at the level of :mod:`autorfx.access` (docs/auth-rbac.md §2, §4).
+
+Departments see the clauses of their functions (work_areas.yaml): 1.1 is packaging (logistics), 1.2 is
+quality-system (quality), 1.3 is both, and the cost clause 1.4 is pricing and production-approval
+(costing, purchasing, quality; locked for those who may not see cost)."""
 
 from __future__ import annotations
 
@@ -16,10 +20,10 @@ from factories import make_clause, make_locus, make_sentence
 
 LOGISTICS = make_clause("1.1", ["1.1 Packaging in small load carrier."], title="Inbound flow")
 QUALITY = make_clause("1.2", ["1.2 An IATF 16949 certification is required."], first_sentence=2)
-BOTH = make_clause("1.3", ["1.3 Audit of packaging and container inspection."], first_sentence=3)
+BOTH = make_clause("1.3", ["1.3 Audit of packaging and IATF certificate inspection."], first_sentence=3)
 COST = make_clause(
     "1.4",
-    ["1.4 Quality inspection surcharge: target price is 9.87 EUR."],
+    ["1.4 PPAP inspection surcharge: target price is 9.87 EUR."],
     first_sentence=4,
     is_cost_sensitive=True,
 )
@@ -27,7 +31,7 @@ CLAUSES = (LOGISTICS, QUALITY, BOTH, COST)
 
 
 def judged(clause, primary: str, *reference: str, cites=None) -> ClauseAnalysis:  # type: ignore[no-untyped-def]
-    """An analysis with a chosen routing, so a test does not depend on keyword weights."""
+    """An analysis with a chosen routing. Routing no longer decides the scope; it is kept on the rows."""
     from autorfx.models import Finding, VerifiedFinding
 
     locus = (cites or clause).sentences[0].locus
@@ -82,10 +86,10 @@ def items(name: str, ruleset: Ruleset, clauses=CLAUSES, analyses=ANALYSES, depar
         ("legal", []),
     ],
 )
-def test_a_scope_sees_lead_and_reference_clauses_it_may_read(
+def test_a_scope_sees_the_clauses_of_its_functions_it_may_read(
     ruleset: Ruleset, name: str, expected: list[str]
 ):
-    """auth-rbac §2: lead or reference department, minus cost clauses for those who may not see cost."""
+    """auth-rbac §2: the functions of the department, minus cost clauses for those who may not see cost."""
     assert ids(name, ruleset) == expected
 
 
@@ -118,13 +122,23 @@ def test_a_clause_that_cites_a_hidden_one_is_hidden_until_nothing_changes(rulese
     assert ids("admin", ruleset, analyses=chain) == ["1.1", "1.2", "1.3", "1.4"]
 
 
-def test_the_judged_department_decides_not_the_work_area_keywords(ruleset: Ruleset):
-    """auth-rbac §2: work-area keywords are a view aid; a clause full of logistics words that is routed
-    to legal only is not logistics' clause."""
+def test_the_functions_decide_not_the_judged_department(ruleset: Ruleset):
+    """auth-rbac §2: a clause full of logistics words is logistics' clause even when it is routed to
+    legal only, and legal, none of whose functions it names, does not see it."""
     clause = make_clause("5.1", ["5.1 Packaging, delivery, container, freight and safety stock."])
     legal_only = (judged(clause, "legal"),)
-    assert ids("logistics", ruleset, (clause,), legal_only) == []
-    assert items("logistics", ruleset, (clause,), legal_only)[0]["kind"] == "masked"
+    assert ids("logistics", ruleset, (clause,), legal_only) == ["5.1"]
+    assert ids("legal", ruleset, (clause,), legal_only) == []
+    assert items("legal", ruleset, (clause,), legal_only)[0]["kind"] == "masked"
+
+
+def test_a_clause_of_no_function_is_seen_only_by_the_full_scopes(ruleset: Ruleset):
+    """Fail closed: a clause whose text names no function is nobody's but admin's and sales'."""
+    clause = make_clause("5.2", ["5.2 The parties meet once a quarter."])
+    analyses = (judged(clause, "logistics", "quality"),)
+    for name in LIMITED:
+        assert ids(name, ruleset, (clause,), analyses) == [], name
+    assert ids("sales", ruleset, (clause,), analyses) == ["5.2"]
 
 
 # ── rows ────────────────────────────────────────────────────────────────────
@@ -157,7 +171,7 @@ def test_an_inherited_title_is_blank_outside_the_full_scope(ruleset: Ruleset):
     inherited = make_clause("2.1", ["2.1 Packaging in small load carrier."], title="Tooling ownership")
     stated = make_clause("2.2", ["2.2 Packaging rules apply."], title="Packaging rules", first_sentence=2)
     heading = make_sentence("2.3 Container care", 3, role="heading", section_id="2.3")
-    body = make_sentence("Use a container.", 4, section_id="2.3")
+    body = make_sentence("Use a packaging container.", 4, section_id="2.3")
     own = make_clause("2.3", ["x"], title="Container care").model_copy(update={"sentences": (heading, body)})
     clauses = (inherited, stated, own)
     analyses = tuple(judged(c, "logistics") for c in clauses)
@@ -284,8 +298,8 @@ def test_withheld_ids_are_exactly_the_locked_rows(ruleset: Ruleset):
         assert access.withheld_ids(CLAUSES, ANALYSES, issues, scope=scope, ruleset=ruleset) == expected
 
 
-def test_rule_routing_still_feeds_the_scope(ruleset: Ruleset):
-    """ROUTE-01: with the real rules a logistics sentence is logistics' clause (no hand-made routing)."""
+def test_the_real_rules_give_the_scope(ruleset: Ruleset):
+    """With the real rule files a packaging sentence is logistics' clause and an IATF one quality's."""
     results = analyze(CLAUSES, ruleset, RuleOnlyProvider())
     assert "1.1" in ids("logistics", ruleset, analyses=results)
     assert "1.2" in ids("quality", ruleset, analyses=results)

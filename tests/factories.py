@@ -197,7 +197,7 @@ PACKAGE_MAIN = (
     "<h2>2 Commercial</h2>"
     "<p>2.1 Delivery is FCA supplier plant according to Incoterms 2020.</p>"
     f"<p>2.2 The target price is {PACKAGE_SECRET} per piece and quotes above it will be rejected.</p>"
-    "<p>2.3 The warranty period is 36 months from delivery.</p>"
+    "<p>2.3 The warranty period is 36 months from the delivery date.</p>"
 )
 PACKAGE_LOGISTICS = (
     "<h2>1 Logistics</h2>"

@@ -96,7 +96,7 @@ function placeDepartments(model: TopoModel, height: number, x: number): Rect[] {
   const totalLead = model.edges.length;
   const free = Math.max(0, height - DEPT_GAP * (n - 1));
   const heights = model.departments.map((d) =>
-    Math.max(DEPT_MIN_HEIGHT, totalLead === 0 ? 0 : (free * d.lead) / totalLead),
+    Math.max(DEPT_MIN_HEIGHT, totalLead === 0 ? 0 : (free * d.count) / totalLead),
   );
   const column = heights.reduce((a, b) => a + b, 0) + DEPT_GAP * (n - 1);
   let top = column / 2;
@@ -112,7 +112,7 @@ function placeEdges(model: TopoModel, clauseXY: Float32Array, depts: Rect[]): Fl
   const out = new Float32Array(model.edges.length * 4);
   model.edges.forEach((e, i) => {
     const d = depts[e.department];
-    const slots = model.departments[e.department].lead;
+    const slots = model.departments[e.department].count;
     const slot = seen[e.department]++;
     out[i * 4] = clauseXY[e.clause * 2] + BOX / 2;
     out[i * 4 + 1] = clauseXY[e.clause * 2 + 1];

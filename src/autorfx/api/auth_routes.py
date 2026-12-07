@@ -87,6 +87,8 @@ class OrgDepartmentIn(Model):
     label: str = Field(max_length=200)
     areas: list[str] = Field(max_length=100)
     cost_visible: bool
+    receives_all: bool = False
+    can_upload: bool = False
 
 
 class OrgBody(Model):
@@ -106,8 +108,9 @@ def viewer_payload(viewer: Viewer, state: AppState) -> dict:
         "department_label": placement.label if placement else None,
         "group": scope.group,
         "full_scope": scope.is_full,
-        # The areas themselves, so the screen's scope key changes when only a company department's areas do.
-        "areas": sorted(scope.areas) if scope.areas is not None else None,
+        # The functions the account receives (null when it sees every clause), so the screen's scope key
+        # changes when only a company department's functions do.
+        "areas": None if scope.areas is None else sorted(scope.areas | scope.functions),
         "can_upload": can_upload(viewer, state.ruleset, state.org),
         "can_manage": can_manage(viewer),
         "must_change_password": viewer.must_change_password,
@@ -320,9 +323,30 @@ def audit(state: State) -> dict:
 
 
 def _org_payload(state: AppState) -> dict:
-    areas = [{"id": d.id, "label": d.label} for d in state.ruleset.departments]
+    # The functions a company department may pick from (work_areas.yaml).
+    functions = state.ruleset.work_areas
+    areas = [{"id": a.id, "label": a.label} for a in functions.areas]
+    # The rule departments with their functions: shown as a list, and loadable as company departments.
+    defaults = [
+        {
+            "id": d.id,
+            "label": d.label,
+            "team_label": d.team_label,
+            "role": d.role,
+            "receives_all": d.receives_all,
+            "cost_visible": d.cost_visible,
+            "can_upload": d.receives_all,
+            "areas": list(functions.ids if d.receives_all else functions.of_department(d.id)),
+        }
+        for d in state.ruleset.departments
+    ]
     departments = [d.model_dump(mode="json") for d in state.org.departments]
-    data = {"departments": departments, "areas": areas, "load_error": state.org.load_error is not None}
+    data = {
+        "departments": departments,
+        "areas": areas,
+        "defaults": defaults,
+        "load_error": state.org.load_error is not None,
+    }
     return {"data": data, "provenance": {}}
 
 
@@ -356,6 +380,11 @@ def save_org_departments(body: OrgBody, admin: AdminViewer, state: State) -> dic
         saved = state.org.replace([d.model_dump() for d in body.departments], check=keep_every_account_placed)
     except OrgError as exc:
         raise ApiError(400, "invalid_request", str(exc)) from exc
-    detail = f"departments={len(saved)} " + ",".join(f"{d.label}:{'+'.join(d.areas)}" for d in saved)
+
+    def described(d: OrgDepartment) -> str:
+        scope = "upload" if d.can_upload else "all" if d.receives_all else "+".join(d.areas)
+        return f"{d.label}:{scope}{':cost' if d.cost_visible else ''}"
+
+    detail = f"departments={len(saved)} " + ",".join(described(d) for d in saved)
     state.audit.record("org_departments_save", actor=admin.username, detail=detail[:200])
     return _org_payload(state)

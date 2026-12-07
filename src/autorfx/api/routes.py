@@ -55,6 +55,7 @@ from autorfx.precost import (
 from autorfx.precost.lines import LAYOUT_SCAN, find_grid, header_roles, signature
 from autorfx.precost.sheet_store import PriceSheetError, check_columns, header_label
 from autorfx.precost.sheet_suggest import SuggestError, suggest_columns
+from autorfx.rules import Ruleset
 from autorfx.scoped_pdf import scoped_pdf
 from autorfx.voice import voice_meta
 
@@ -83,6 +84,12 @@ class CompanyBody(Model):
 
 Department = Annotated[str | None, Query(max_length=64)]
 """A view filter: it narrows what the account sees and never widens it."""
+
+
+def _function_label(rules: Ruleset, area: str) -> str:
+    """The label of a function a company department receives; its id when the catalog no longer has it."""
+    found = rules.work_areas.area(area)
+    return found.label if found is not None else area
 
 
 def envelope(data: object, **provenance: str) -> dict:
@@ -124,17 +131,21 @@ def meta(state: State) -> dict:
             for d in rules.departments
         ]
         + [
-            # A company department (docs/auth-rbac.md §3a): the rule departments it receives are `areas`.
+            # A company department (docs/auth-rbac.md §3a): the functions it receives are `areas`.
             {
                 "id": d.id,
                 "label": d.label,
                 "role": "회사 부서",
-                "receives_all": False,
+                "receives_all": d.receives_all,
                 "cost_visible": d.cost_visible,
+                "can_upload": d.can_upload,
                 "areas": list(d.areas),
+                "area_labels": [_function_label(rules, a) for a in d.areas],
             }
             for d in state.org.departments
         ],
+        # The functions (work_areas.yaml) in catalog order: labels of the clause list's view filter and chips.
+        "functions": [{"id": a.id, "label": a.label} for a in rules.work_areas.areas],
         "assumption_note": rules.assumption_note,
         "engines": state.engines,
         # Packages in the development folder are never listed: only uploaded files are analysed (SPEC §13.2).

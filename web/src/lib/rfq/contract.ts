@@ -148,6 +148,7 @@ export const VisibleClause = z.object({
   title: z.string(),
   page_number: z.int().min(1),
   lang: Lang,
+  /** The functions this clause belongs to, the most specific match first (data/rules/work_areas.yaml). */
   work_areas: z.array(z.string()).optional(),
   primary_department: z.string().min(1),
   reference_departments: z.array(z.string()),
@@ -253,6 +254,8 @@ export const RtmClauseRow = z.object({
   sentence_index: z.int().min(1),
   anchor: z.string().nullable(),
   citation_status: CitationStatus,
+  /** The functions this clause belongs to, the most specific match first (data/rules/work_areas.yaml). */
+  work_areas: z.array(z.string()).optional(),
 });
 export const RtmRow = z.discriminatedUnion("kind", [RtmClauseRow, MaskedClause]);
 export type RtmRow = z.infer<typeof RtmRow>;
@@ -821,28 +824,50 @@ export const Department = z.object({
   receives_all: z.boolean(),
   /** True for a department whose accounts may see amount and unit-price clauses (the cost-visible group). */
   cost_visible: z.boolean(),
-  /** A company department (docs/auth-rbac.md §3a) lists the rule departments it receives; a rule department has none. */
+  /** A company department (docs/auth-rbac.md §3a) lists the functions it receives; a rule department has none. */
   areas: z.array(z.string()).optional(),
+  /** The labels of `areas`, in the same order (functions are not departments, so the list cannot name them). */
+  area_labels: z.array(z.string()).optional(),
+  /** A company department whose accounts may upload RFQs (and so see every clause). */
+  can_upload: z.boolean().optional(),
 });
 export type Department = z.infer<typeof Department>;
 
 // ── Company departments (administrators) ────────────────────────────────────
 /**
- * A department the company defined. `areas` are rule department ids ("업무 영역");
- * the clause scope is their union. Cost visibility is off unless switched on.
+ * A department the company defined. `areas` are function ids ("기능", data/rules/work_areas.yaml);
+ * its accounts see the clauses of those functions. Cost visibility is off unless switched on.
  */
 export const OrgDepartment = z.object({
   id: z.string().regex(/^org-[0-9a-f]{12}$/),
   label: z.string().min(1).max(40),
-  areas: z.array(z.string()).min(1),
+  /** Empty only when the department receives every clause. */
+  areas: z.array(z.string()),
   cost_visible: z.boolean(),
+  /** Every clause, whatever its functions. */
+  receives_all: z.boolean(),
+  /** May upload RFQs; the server keeps `receives_all` on with it. */
+  can_upload: z.boolean(),
 });
 export type OrgDepartment = z.infer<typeof OrgDepartment>;
-/** `areas` are the rule departments a company department may pick from. */
+/** `areas` are the functions a company department may pick from. */
 export const OrgDepartmentsResponse = envelope(
   z.object({
     departments: z.array(OrgDepartment).max(30),
     areas: z.array(z.object({ id: z.string(), label: z.string() })),
+    /** The rule departments ("기본 부서") and the functions they receive; "load" adds them as company departments. */
+    defaults: z.array(
+      z.object({
+        id: z.string(),
+        label: z.string(),
+        team_label: z.string(),
+        role: z.string(),
+        receives_all: z.boolean(),
+        cost_visible: z.boolean(),
+        can_upload: z.boolean(),
+        areas: z.array(z.string()),
+      }),
+    ),
     /** The saved list could not be read: `departments` is empty for that reason, not because none exist. */
     load_error: z.boolean(),
   }),
@@ -856,6 +881,8 @@ export const OrgDepartmentsRequest = z.object({
       label: z.string(),
       areas: z.array(z.string()),
       cost_visible: z.boolean(),
+      receives_all: z.boolean().optional(),
+      can_upload: z.boolean().optional(),
     }),
   ),
 });
@@ -863,6 +890,8 @@ export type OrgDepartmentsRequest = z.infer<typeof OrgDepartmentsRequest>;
 export const MetaResponse = envelope(
   z.object({
     departments: z.array(Department),
+    /** The functions (data/rules/work_areas.yaml) in catalog order; a clause's `work_areas` are their ids. */
+    functions: z.array(z.object({ id: z.string(), label: z.string() })),
     assumption_note: z.string(),
     engines: Engines,
     /** Packages already on the server that can be opened without an upload. */

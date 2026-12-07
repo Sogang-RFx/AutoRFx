@@ -31,6 +31,15 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "area_labels": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "can_upload": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -39,6 +48,25 @@
               "role",
               "receives_all",
               "cost_visible"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "functions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "label"
             ],
             "additionalProperties": false
           }
@@ -156,6 +184,7 @@
       },
       "required": [
         "departments",
+        "functions",
         "assumption_note",
         "engines",
         "samples",
