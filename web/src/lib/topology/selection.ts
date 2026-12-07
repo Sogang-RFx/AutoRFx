@@ -25,7 +25,7 @@ export function clauseTones(model: TopoModel, chosen: Resolved): ClauseTone[] {
     if (chosen?.kind === "clause" && chosen.index === i) return "accent";
     // A flag stays visible when a whole department is chosen; its edge shows the membership.
     if (c.redFlag) return "danger";
-    if (chosen?.kind === "department" && c.lead === chosen.index) return "accent";
+    if (chosen?.kind === "department" && c.to.includes(chosen.index)) return "accent";
     return "ink";
   });
 }
@@ -47,7 +47,7 @@ export function pickSegments(edges: Float32Array, ids: readonly number[]): Float
   return out;
 }
 
-/** Department sheets: ink; the choice (or the lead of a chosen clause) accent; the others fade when something is chosen. */
+/** Department sheets: ink; the choice (or each department that receives a chosen clause) accent; the others fade when something is chosen. */
 export type SheetTone = "ink" | "accent" | "muted";
 
 export function departmentTones(model: TopoModel, chosen: Resolved): SheetTone[] {
@@ -55,7 +55,6 @@ export function departmentTones(model: TopoModel, chosen: Resolved): SheetTone[]
     if (!chosen) return "ink";
     if (chosen.kind === "department") return chosen.index === i ? "accent" : "muted";
     const clause = model.clauses[chosen.index];
-    if (clause.lead === i) return "accent";
-    return clause.refs.includes(i) ? "ink" : "muted";
+    return clause.to.includes(i) ? "accent" : "muted";
   });
 }

@@ -5,6 +5,7 @@ import type {
   ConsistencyResponse,
   DocumentResponse,
   IssueItem,
+  Department,
   Locus,
   PackageFile,
   Priority,
@@ -42,8 +43,8 @@ export function documentOf(...fileIds: string[]): DocumentResponse["data"] {
 export interface ClauseSpec {
   id: string;
   file: string;
-  lead: string;
-  refs?: string[];
+  /** The functions the clause belongs to (`work_areas`). */
+  functions?: string[];
   priority?: Priority;
   flag?: string;
   title?: string;
@@ -67,15 +68,16 @@ export function visibleClause(spec: ClauseSpec): ClauseItem {
     title: spec.title ?? `조항 ${spec.id}`,
     page_number: 1,
     lang: "ko",
-    primary_department: spec.lead,
-    reference_departments: spec.refs ?? [],
+    primary_department: "quality",
+    reference_departments: [],
+    work_areas: spec.functions ?? [],
     priority: spec.priority ?? "should",
     red_flag: spec.flag ? { type: "x", label: spec.flag, reason: "시험용 사유" } : null,
     excerpt: [],
     summary: {
       finding: {
         kind: "summary",
-        departments: [spec.lead],
+        departments: ["quality"],
         text: "시험용 요약",
         priority: null,
         red_flag_reason: null,
@@ -125,8 +127,16 @@ export function visibleIssue(id: string, ...files: string[]): IssueItem {
   };
 }
 
+/** A company department: the administrator's, with the functions it receives. */
+export function companyDepartment(id: string, label: string, areas: string[], change: Partial<Department> = {}): Department {
+  return { id, label, role: "", receives_all: false, cost_visible: false, areas, area_labels: areas, can_upload: false, ...change };
+}
+
+/** Functions of the tests: one per department. */
+export const FUNCTIONS = ["qa", "buy", "law"];
+
 export const DEPARTMENTS = [
-  { id: "quality", label: "품질" },
-  { id: "purchasing", label: "구매" },
-  { id: "legal", label: "법무" },
+  companyDepartment("quality", "품질", ["qa"]),
+  companyDepartment("purchasing", "구매", ["buy"]),
+  companyDepartment("legal", "법무", ["law"]),
 ];

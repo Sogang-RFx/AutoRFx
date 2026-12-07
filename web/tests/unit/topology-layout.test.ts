@@ -2,17 +2,15 @@ import { describe, expect, it } from "vitest";
 import { fitCamera, gutterFor, worldToPixel } from "@/lib/topology/camera";
 import { BOX, computeLayout } from "@/lib/topology/layout";
 import { buildModel, type TopoModel } from "@/lib/topology/model";
-import { DEPARTMENTS, documentOf, maskedClause, visibleClause } from "./topology-fixtures";
+import { DEPARTMENTS, FUNCTIONS, documentOf, maskedClause, visibleClause } from "./topology-fixtures";
 
-const IDS = ["quality", "purchasing", "legal"];
-
-/** n clauses over the given files, leads rotating, every seventh hidden. */
+/** n clauses over the given files, functions rotating, every seventh hidden. */
 function synthetic(n: number, files = ["d01"], hiddenEvery = 7): TopoModel {
   const clauses = Array.from({ length: n }, (_, i) => {
     const file = files[i % files.length];
     return hiddenEvery > 0 && i % hiddenEvery === 6
       ? maskedClause(String(i), file)
-      : visibleClause({ id: String(i), file, lead: IDS[i % IDS.length] });
+      : visibleClause({ id: String(i), file, functions: [FUNCTIONS[i % FUNCTIONS.length]] });
   });
   return buildModel({ files: documentOf(...files).files, clauses, consistency: null, departments: DEPARTMENTS });
 }
@@ -97,7 +95,7 @@ describe("computeLayout", () => {
       buildModel({
         files: documentOf("d01").files,
         clauses: Array.from({ length: 12 }, (_, i) =>
-          hiddenAt.includes(i) ? maskedClause(`h${i}`, "d01") : visibleClause({ id: String(i), file: "d01", lead: "quality" }),
+          hiddenAt.includes(i) ? maskedClause(`h${i}`, "d01") : visibleClause({ id: String(i), file: "d01", functions: ["qa"] }),
         ),
         consistency: null,
         departments: DEPARTMENTS,

@@ -29,12 +29,11 @@ export function ListView({ model, selection, onPickDepartment }: ListViewProps) 
           부서별 조항 수
         </h3>
         <table className="w-full min-w-96 border-collapse text-dense">
-          <caption className="sr-only">부서마다 주관하는 조항과 참조하는 조항의 수</caption>
+          <caption className="sr-only">회사 부서마다 받는 조항의 수</caption>
           <thead>
             <tr className="border-b border-line">
               <th scope="col" className={HEAD}>부서</th>
-              <th scope="col" className={cx(HEAD, "text-right")}>주관</th>
-              <th scope="col" className={cx(HEAD, "text-right")}>참조</th>
+              <th scope="col" className={cx(HEAD, "text-right")}>받는 조항</th>
               <th scope="col" className={cx(HEAD, "text-right")}>독소조항</th>
             </tr>
           </thead>
@@ -53,8 +52,7 @@ export function ListView({ model, selection, onPickDepartment }: ListViewProps) 
                       {d.label}
                     </button>
                   </th>
-                  <td className={NUM}>{d.lead}</td>
-                  <td className={NUM}>{d.ref}</td>
+                  <td className={NUM}>{d.count}</td>
                   <td className={NUM}>{d.redFlags}</td>
                 </tr>
               );

@@ -7,10 +7,10 @@ import { DEPARTMENTS, documentOf, maskedClause, visibleClause } from "./topology
 const model = buildModel({
   files: documentOf("d01", "d02").files,
   clauses: [
-    visibleClause({ id: "1", file: "d01", lead: "purchasing" }),
+    visibleClause({ id: "1", file: "d01", functions: ["buy"] }),
     maskedClause("2", "d01"),
-    visibleClause({ id: "3", file: "d02", lead: "quality", flag: "일방 해지" }),
-    visibleClause({ id: "4", file: "d02", lead: "quality", refs: ["legal"] }),
+    visibleClause({ id: "3", file: "d02", functions: ["qa"], flag: "일방 해지" }),
+    visibleClause({ id: "4", file: "d02", functions: ["qa", "law"] }),
   ],
   consistency: null,
   departments: DEPARTMENTS,
@@ -43,7 +43,7 @@ describe("clauseTones", () => {
 
 describe("accentEdges and pickSegments", () => {
   it("redraws the edge of a chosen clause and the edges of a chosen department", () => {
-    expect(accentEdges(model, { kind: "clause", index: 3 })).toEqual([2]);
+    expect(accentEdges(model, { kind: "clause", index: 3 })).toEqual([2, 3]);
     expect(accentEdges(model, { kind: "department", index: 0 })).toEqual([1, 2]);
     expect(accentEdges(model, null)).toEqual([]);
   });
@@ -54,11 +54,11 @@ describe("accentEdges and pickSegments", () => {
 });
 
 describe("tables", () => {
-  it("counts lead, reference and flags per department", () => {
+  it("counts the clauses each department receives, and the flags among them", () => {
     expect(departmentRows(model)).toEqual([
-      { id: "quality", label: "품질", lead: 2, ref: 0, redFlags: 1 },
-      { id: "purchasing", label: "구매", lead: 1, ref: 0, redFlags: 0 },
-      { id: "legal", label: "법무", lead: 0, ref: 1, redFlags: 0 },
+      { id: "quality", label: "품질", count: 2, redFlags: 1 },
+      { id: "purchasing", label: "구매", count: 1, redFlags: 0 },
+      { id: "legal", label: "법무", count: 1, redFlags: 0 },
     ]);
   });
   it("counts visible and hidden clauses per file", () => {
@@ -83,8 +83,8 @@ describe("departmentTones", () => {
   it("makes a chosen department accent and fades the rest", () => {
     expect(departmentTones(model, { kind: "department", index: 1 })).toEqual(["muted", "accent", "muted"]);
   });
-  it("makes the lead of a chosen clause accent, keeps its references ink and fades the rest", () => {
-    // clause d02:4 leads with quality and refers to legal
-    expect(departmentTones(model, { kind: "clause", index: 3 })).toEqual(["accent", "muted", "ink"]);
+  it("makes every department that receives a chosen clause accent and fades the rest", () => {
+    // clause d02:4 goes to quality and legal
+    expect(departmentTones(model, { kind: "clause", index: 3 })).toEqual(["accent", "muted", "accent"]);
   });
 });
