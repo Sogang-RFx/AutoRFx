@@ -50,6 +50,19 @@
             "full_scope": {
               "type": "boolean"
             },
+            "areas": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "can_upload": {
               "type": "boolean"
             },
@@ -69,6 +82,7 @@
             "department_label",
             "group",
             "full_scope",
+            "areas",
             "can_upload",
             "can_manage",
             "must_change_password"

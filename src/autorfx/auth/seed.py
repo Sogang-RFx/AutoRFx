@@ -19,7 +19,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import BinaryIO, TypeVar
 
-from autorfx.auth.policy import Viewer, placement_of, scope_of
+from autorfx.auth.policy import PolicyError, Viewer, placement_of, scope_of
 from autorfx.auth.store import AuthStore, NewAccount, UserRecord
 from autorfx.guard import assert_not_held_out
 from autorfx.org import OrgStore
@@ -177,14 +177,23 @@ def _section(
 
 def _row(account: NewAccount, ruleset: Ruleset, org: OrgStore | None) -> str:
     viewer = Viewer("", account.username, account.display_name, account.role, account.department, False)
-    cost = "봄" if scope_of(viewer, ruleset, org).cost_visible else "못 봄"
+    try:
+        cost = "봄" if scope_of(viewer, ruleset, org).cost_visible else "못 봄"
+    except PolicyError:
+        # The department is unknown (an unreadable company list, a removed rule department). A password
+        # does not depend on a scope, so the reset still goes through; the server keeps refusing the account.
+        cost = "확인 안 됨"
     placement = placement_of(account.department, ruleset, org)
+    if placement is not None:
+        department = _cell(placement.label)
+    else:
+        department = _cell(account.department) if account.department else "-"
     cells = (
         account.username,
         f"`{account.password}`",
         _cell(account.display_name),
         account.role,
-        _cell(placement.label) if placement else "-",
+        department,
         cost,
     )
     return f"| {' | '.join(cells)} |\n"

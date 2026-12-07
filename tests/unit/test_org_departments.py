@@ -184,3 +184,102 @@ def test_a_refusing_check_writes_nothing(org: OrgStore, ruleset: Ruleset):
     with pytest.raises(RuntimeError):
         org.replace([], check=refuse)
     assert org.departments == (saved,) and OrgStore(org.path.parent.parent, ruleset).departments == (saved,)
+
+
+def test_a_file_that_is_not_utf8_fails_closed_instead_of_stopping_the_server(
+    tmp_path: Path, ruleset: Ruleset
+):
+    """auth-rbac §3a: a list that cannot be read never stops the process (a bad encoding is no OSError)."""
+    path = tmp_path / "_org" / "departments.json"
+    path.parent.mkdir()
+    path.write_bytes(b"\xff\xfe{")
+    broken = OrgStore(tmp_path, ruleset)
+    assert broken.departments == () and broken.load_error is not None
+
+
+def test_a_failed_write_leaves_the_unreadable_file_where_it_was(
+    tmp_path: Path, ruleset: Ruleset, monkeypatch: pytest.MonkeyPatch
+):
+    """The replacement is written before the unreadable file is moved aside, so a full disk cannot
+    leave the list missing (which would read as empty and hide the warning)."""
+    path = tmp_path / "_org" / "departments.json"
+    path.parent.mkdir()
+    path.write_text("{ not json", encoding="utf-8")
+    broken = OrgStore(tmp_path, ruleset)
+
+    def full_disk(self: Path, *args: object, **kwargs: object) -> int:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(Path, "write_text", full_disk)
+    with pytest.raises(OSError):
+        broken.replace([draft()])
+    monkeypatch.undo()
+    assert path.read_text(encoding="utf-8") == "{ not json"
+    assert not list(path.parent.glob("departments.json.bad-*"))
+    assert OrgStore(tmp_path, ruleset).load_error is not None
+
+
+def test_a_save_waits_while_an_account_is_being_placed(org: OrgStore):
+    """Placing an account and saving the list cannot interleave: the in-use check would miss the account."""
+    import threading
+
+    done = threading.Event()
+    with org.held():
+        worker = threading.Thread(target=lambda: (org.replace([draft()]), done.set()))
+        worker.start()
+        assert not done.wait(0.2), "the save must wait for the placement"
+    worker.join(5)
+    assert done.is_set()
+
+
+def test_a_failed_final_rename_leaves_the_unreadable_file_in_place(
+    tmp_path: Path, ruleset: Ruleset, monkeypatch: pytest.MonkeyPatch
+):
+    """The unreadable file is copied aside, not moved: the list path only ever changes by one atomic
+    rename, so a crash or a failed rename never leaves it missing (missing reads as an empty list)."""
+    import os
+
+    path = tmp_path / "_org" / "departments.json"
+    path.parent.mkdir()
+    path.write_text("{ not json", encoding="utf-8")
+    broken = OrgStore(tmp_path, ruleset)
+    real_replace = os.replace
+
+    def failing(src: object, dst: object) -> None:
+        if Path(str(dst)) == path:
+            raise OSError(5, "I/O error")
+        real_replace(src, dst)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(os, "replace", failing)
+    with pytest.raises(OSError):
+        broken.replace([draft()])
+    monkeypatch.undo()
+    assert path.read_text(encoding="utf-8") == "{ not json"
+    assert OrgStore(tmp_path, ruleset).load_error is not None
+
+
+def test_a_folder_that_cannot_be_searched_fails_closed(
+    tmp_path: Path, ruleset: Ruleset, monkeypatch: pytest.MonkeyPatch
+):
+    """``is_file`` raises PermissionError on a folder without search permission; the server still starts."""
+
+    def denied(self: Path) -> bool:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(Path, "is_file", denied)
+    broken = OrgStore(tmp_path, ruleset)
+    monkeypatch.undo()
+    assert broken.departments == () and broken.load_error is not None
+
+
+def test_the_server_runs_one_process_whatever_web_concurrency_says(monkeypatch: pytest.MonkeyPatch):
+    """Department changes, the placement lock, jobs and login throttling live in one process's memory."""
+    import uvicorn
+
+    from autorfx import cli
+
+    seen: dict[str, object] = {}
+    monkeypatch.setenv("WEB_CONCURRENCY", "4")
+    monkeypatch.setattr(uvicorn, "run", lambda *args, **kwargs: seen.update(kwargs))
+    assert cli.main(["serve"]) == 0
+    assert seen["workers"] == 1

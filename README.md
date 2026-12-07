@@ -21,7 +21,7 @@ RFQ 한 건(PDF, DOC, DOCX, XLSX로 된 파일 묶음, 영어·독일어)을 조
 | 문서 간 정합성 (값 충돌, 첨부 누락, 참조 오류, 표기 불일치) | 작동 | 결정적. 제한 계정에는 보이는 조항 안의 근거로만 이뤄진 이슈만 공개 |
 | 부서 기반 자료 분리 & 범위 PDF | 작동 (한계 있음) | `access.visible_clauses` 한 곳에서 계정별 열람 범위를 결정하고 조항·RTM·정합성·검색·챗봇·원문 PDF·Excel에 적용. 제한 계정의 원문 PDF는 허용 상자만 평탄화 이미지로 생성(`scoped_pdf.py`). **허용 상자 안의 그림 글자는 가리지 못함** |
 | 검색·질의응답 | 작동 | 계정별 열람 범위의 `ScopedSearchIndex`(BM25+용어 사전, `OPENAI_API_KEY`가 있으면 OpenAI `text-embedding-3-large` 하이브리드)로만 검색. 문장별 인용·숫자 검증, 대화 기록, 저장된 독소조항·정합성 질의 지원(`src/autorfx/chat/`) |
-| 사전원가 Go/No-Go (유형 분류, 1차 넉아웃 Q&A, 원가 항목, 수명주기 최소견적, 충격 범위, 가중 점수) | 작동 | `Decimal` 계산. 금액 열람 부서와 `admin`만 접근 가능, 회사 설정(`/settings/company`) 저장과 답변 기억은 `admin`만. 점수 가중치와 충격 크기는 `data/rules/cost_model.yaml`의 가정값 |
+| 사전원가 Go/No-Go (유형 분류, 1차 넉아웃 Q&A, 원가 항목, 수명주기 최소견적, 충격 범위, 가중 점수) | 작동 | `Decimal` 계산. 금액 열람 부서와 `admin`이 쓴다(회사 설정 `/settings/company` 저장과 답변 기억 포함). 점수 가중치와 충격 크기는 `data/rules/cost_model.yaml`의 가정값 |
 | RTM Excel 내보내기 | 작동 | 서버에서 계정의 열람 범위로 생성 |
 | 정답지 채점 | 작동 | 정답지가 없으면 수치를 내지 않음. 제한 계정에는 보이는 조항·이슈의 오류 행만 표시 |
 | 조항 요약, OpenAI 문장별 번역, 생성형 답변 | 작동 (품질·비용은 도메인 검수 전) | LLM 경로. `OPENAI_API_KEY` 연결 시 동작, 없으면 규칙 기반 유지 |

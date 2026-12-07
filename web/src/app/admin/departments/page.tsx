@@ -71,11 +71,14 @@ function Departments() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  // The last answer wins: a successful save writes a readable list, so its warning goes away.
+  const [savedLoadError, setSavedLoadError] = useState<boolean | null>(null);
 
   // Start editing from what the server holds, once it arrives.
   if (rows === null && loaded.status === "ok") setRows(loaded.data.data.departments.map(toRow));
   const areas = loaded.status === "ok" ? loaded.data.data.areas : [];
   const defaults = loaded.status === "ok" ? loaded.data.data.defaults : [];
+  const isUnreadable = savedLoadError ?? (loaded.status === "ok" && loaded.data.data.load_error);
 
   function update(key: string, patch: Partial<Row>) {
     setRows((current) => (current ?? []).map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -120,6 +123,7 @@ function Departments() {
         })),
       });
       setRows(res.data.departments.map(toRow));
+      setSavedLoadError(res.data.load_error);
       const count = res.data.departments.length;
       setNotice({
         kind: "ok",
@@ -147,7 +151,7 @@ function Departments() {
         (loaded.forbidden ? <ForbiddenState message={loaded.error} /> : <ErrorState message={loaded.error} />)}
       {loaded.status === "loading" && <Skeleton lines={5} />}
 
-      {loaded.status === "ok" && loaded.data.data.load_error && (
+      {isUnreadable && (
         <p
           className="flex max-w-3xl items-start gap-1.5 rounded-control bg-warn-tint px-3 py-2 text-label text-warn"
           role="alert"
@@ -167,14 +171,14 @@ function Departments() {
             <div className="flex flex-wrap gap-2">
               <Button
                 data-testid="org-load-defaults"
-                disabled={rows.length >= MAX_DEPARTMENTS || defaults.length === 0}
+                disabled={isSaving || rows.length >= MAX_DEPARTMENTS || defaults.length === 0}
                 onClick={() => addDefaults(rows)}
               >
                 기본 부서 불러오기
               </Button>
               <Button
                 data-testid="org-add"
-                disabled={rows.length >= MAX_DEPARTMENTS}
+                disabled={isSaving || rows.length >= MAX_DEPARTMENTS}
                 onClick={() => setRows([...rows, emptyRow()])}
               >
                 부서 추가
@@ -188,6 +192,8 @@ function Departments() {
               시작하거나 &ldquo;부서 추가&rdquo;로 직접 만든 뒤 저장하세요.
             </p>
           ) : (
+            // Disabled while saving: the answer replaces the rows, so an edit made meanwhile would be lost.
+            <fieldset disabled={isSaving} className="contents" data-testid="org-rows">
             <ul className="divide-y divide-line">
               {rows.map((row, i) => (
                 <li key={row.key} className="flex flex-col gap-3 px-4 py-4" data-testid="org-row">
@@ -283,6 +289,7 @@ function Departments() {
                 </li>
               ))}
             </ul>
+            </fieldset>
           )}
           <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3">
             <Button variant="primary" data-testid="org-save" disabled={isSaving} onClick={() => save(rows)}>

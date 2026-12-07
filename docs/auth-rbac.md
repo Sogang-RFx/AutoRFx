@@ -11,19 +11,19 @@
 
 ## 2. 역할과 범위
 
-| 계정 | 역할 | 조항 범위 | 금액 조항 | 업로드 | 회사 설정 저장 | 계정 관리 |
-|---|---|---|---|---|---|---|
-| admin | admin | 전체 | 봄 | O | O | O |
-| sales | member | 전체 (`receives_all`) | 봄 | O | X | X |
-| purchasing, costing | member | 할당된 기능 | 봄 | X | X | X |
-| development, quality, production_engineering, logistics, legal | member | 할당된 기능 | 못 봄 | X | X | X |
+| 계정 | 역할 | 조항 범위 | 금액 조항·사전원가·회사 설정 | 업로드 | 계정 관리 |
+|---|---|---|---|---|---|
+| admin | admin | 전체 | 봄 | O | O |
+| sales | member | 전체 (`receives_all`) | 봄 | O | X |
+| purchasing, costing | member | 할당된 기능 | 봄 | X | X |
+| development, quality, production_engineering, logistics, legal | member | 할당된 기능 | 못 봄 | X | X |
 
 - 조항이 범위 안이라는 것: 부서가 `receives_all`이거나, 그 조항이 부서가 받는 **기능** 중 하나에 속한다. 조항은 원문에 기능의 키워드(`data/rules/work_areas.yaml`)가 나오면 그 기능에 속한다(여러 기능에 속할 수 있고, 하나도 안 걸리면 전체 범위만 본다). 룰셋 부서가 받는 기능은 `work_areas.yaml`의 각 기능에 적힌 `departments`로 정하고, 회사 부서는 admin이 고른다(§3a). 부서 속성은 룰 파일에서 읽고 코드에 박지 않는다. 업로드 가능 = admin 또는 `receives_all` 부서.
 - 주관·참조 부서(분류 결과)는 조항 행과 RTM에 그대로 나오지만 범위를 정하지 않는다. 요청 때 원문으로 계산하므로 기능이나 할당을 바꿔도 다시 분석하지 않는다(룰셋 지문은 바뀌므로 저장된 결과는 "오래된 결과"가 된다).
 - 판정이 키워드에 달려 있다: 키워드가 빠지면 보여야 할 조항이 자물쇠 행이 되고, 넓은 키워드는 더 많이 보이게 한다.
 - 범위 밖이거나 금액을 볼 수 없는 조항은 **자물쇠 행**이 된다: `kind, clause_id, source_doc, section_id`만. 이유는 구분하지 않는다.
 - 예외 하나: 금액 열람 부서와 admin의 사전원가(`/precost-setup`, `/precost`, `price-sheet` 경로)는 RFQ 전체를 입력으로 쓰고 그 근거를 보여준다. 부서마다 판정이 달라지지 않게 하기 위해서다. 원문 PDF는 이 예외에 들어가지 않는다.
-- 사전원가 답변 기억(`remember`)은 admin만 저장된다. 다른 계정의 `remember: true`는 오류 없이 저장하지 않는다.
+- 회사 설정(단가표·프로필·비율, `/settings/company`)과 사전원가 답변 기억(`remember`)은 금액을 보는 계정이면 누구나 읽고 저장한다. admin 전용이 아니다. 저장은 감사 기록(`company_save`)에 계정 이름과 함께 남고, 금액을 못 보는 계정의 저장 시도는 403과 `denied` 기록이 된다.
 
 ## 3. 백엔드 모듈
 
@@ -83,13 +83,12 @@ class AuthStore(work_dir, *, department_ids, now=time.time):
 | `GET /admin/audit` | admin | 최근 200건 |
 | `GET /rfqs` | 로그인 | `{id, name, status: done\|running\|failed\|stale, created_at, file_count}` 목록 |
 | `POST /rfqs` | 업로드 가능 계정 | 지금과 같음, 아니면 403 |
-| `PUT /company` | admin | 지금과 같음 |
-| `GET /company`, `/precost*`, `price-sheet*` | 금액 열람 | 지금과 같음 |
+| `GET /company`, `PUT /company`, `/precost*`, `price-sheet*` | 금액 열람 | 지금과 같음 |
 | 그 밖의 `/rfqs/{id}/...` | 로그인 | 범위 적용 |
 
 없앤다: `/org/departments`(누구나 부서를 바꾸던 경로), 모든 `team` 쿼리와 본문 값, `meta.teams`, `meta.work_areas`. 회사 부서는 §3a에서 admin 전용으로 되살린다.
 
-`viewer` 모양: `{user_id, username, display_name, role, department, department_label, group, full_scope, can_upload, can_manage, must_change_password}`.
+`viewer` 모양: `{user_id, username, display_name, role, department, department_label, group, full_scope, areas, can_upload, can_manage, must_change_password}`. `areas`는 보이는 업무 영역(룰셋 부서 id, 정렬)이고 전체 범위면 `null`이다. 화면의 범위 키에 들어가므로, 회사 부서의 업무 영역만 바뀌어도 열려 있던 화면의 자료를 버린다.
 
 ## 3a. 회사 부서 (admin이 임의로 추가)
 
@@ -102,12 +101,11 @@ class AuthStore(work_dir, *, department_ids, now=time.time):
 - "기본 부서 불러오기"(화면)는 룰셋 부서를 회사 부서로 복사한다: 이름은 `team_label`, 기능은 그 부서가 받는 기능(`receives_all`이면 18개 전부), 금액 열람은 룰셋 값. 저장해야 반영되고, 같은 이름은 건너뛴다. `GET /admin/org-departments`의 `defaults`가 그 목록이며, 화면의 "기본 부서 목록" 표도 이것으로 그린다.
 
 - 저장: `work/_org/departments.json`(`autorfx/org.py`, 통째로 교체, 원자적 쓰기). 읽지 못하면 부서가 없는 것으로 보고, 그 부서의 계정은 범위가 없어 막힌다(거부가 기본).
-- 읽기 실패는 빈 목록과 구분한다(`OrgStore.load_error`, 응답의 `load_error`). 그 상태에서 저장하면 읽지 못한 파일을 `departments.json.bad-<시각>`으로 옮긴 뒤에 쓴다.
+- 읽기 실패는 빈 목록과 구분한다(`OrgStore.load_error`, 응답의 `load_error`). 그 상태에서 저장하면 새 목록을 임시 파일에 먼저 쓰고, 읽지 못한 파일을 `departments.json.bad-<시각>`으로 복사해 둔 다음, 한 번의 원자적 이름 바꾸기로 교체한다(목록 파일이 사라지는 순간이 없다). 파일을 찾는 것부터 실패해도(권한, 인코딩) 서버는 뜨고 회사 부서 계정만 막힌다.
 - 계정은 룰셋 부서와 같은 방식으로 회사 부서 id(`org-<12자리 hex>`, 서버가 만든다)를 `department`로 가진다. `AuthStore`는 요청 때마다 알려진 부서 목록을 다시 묻는다.
-- 범위(`policy.scope_of`): `Scope(areas=∅, functions=받을 기능)`. 조항은 받을 기능 중 하나에 속하면 범위 안(`access._in_scope`), 금액 열람은 그 부서 설정. 회사 부서는 모든 조항을 받지 않으므로 업로드할 수 없다.
+- 범위(`policy.scope_of`): `Scope(areas=∅, functions=받을 기능)`. 조항은 받을 기능 중 하나에 속하면 범위 안(`access._in_scope`), 금액 열람은 그 부서 설정. 모든 조항(`receives_all`)이나 업로드 허용(`can_upload`)을 켠 회사 부서는 전체를 본다(§3a의 스위치).
 - 기능 전에 저장한 목록(룰셋 부서 id 또는 예전 주제 id)은 읽을 때 기능으로 바꾼다(`org.upgrade_areas`): 룰셋 부서는 `work_areas.yaml`에서 그 부서가 `departments`에 적힌 기능들로, 주제는 그 주제를 담은 기능으로. 다음 저장 때 기능 id로 쓴다.
 - 경로(admin만): `GET /admin/org-departments` → `{departments, areas}`(`areas`는 고를 수 있는 기능), `PUT /admin/org-departments` 전체 목록 교체(`id: null`은 새 부서). 저장 뒤 룰셋에도 새 목록에도 없는 부서를 가진 계정이 남으면 409 `department_in_use`(메모리 목록이 아니라 계정 기준, 저장 잠금 안에서 검사). 저장은 감사 기록에 남는다.
-- `GET /meta`의 `departments`에 회사 부서가 `areas`(기능 id)와 `area_labels`(그 이름)와 함께 들어가므로 계정 생성·변경 화면이 그대로 고를 수 있다.
 - 웹: `/admin/departments`(관리자 화면의 "회사 부서 추가·설정" 링크).
 
 ## 4. 범위가 걸리는 곳

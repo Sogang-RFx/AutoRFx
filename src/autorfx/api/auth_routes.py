@@ -108,6 +108,9 @@ def viewer_payload(viewer: Viewer, state: AppState) -> dict:
         "department_label": placement.label if placement else None,
         "group": scope.group,
         "full_scope": scope.is_full,
+        # The functions the account receives (null when it sees every clause), so the screen's scope key
+        # changes when only a company department's functions do.
+        "areas": None if scope.areas is None else sorted(scope.areas | scope.functions),
         "can_upload": can_upload(viewer, state.ruleset, state.org),
         "can_manage": can_manage(viewer),
         "must_change_password": viewer.must_change_password,

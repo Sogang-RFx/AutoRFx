@@ -17,6 +17,7 @@ export function viewer(patch: Partial<Viewer> = {}): Viewer {
     department_label: "품질",
     group: "cost_restricted",
     full_scope: false,
+    areas: ["quality"],
     can_upload: false,
     can_manage: false,
     must_change_password: false,

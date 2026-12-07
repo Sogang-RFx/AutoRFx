@@ -271,13 +271,13 @@ test.describe.serial("real backend with user-supplied files and accounts", () =>
     await expect(page.getByRole("link", { name: "사전원가" })).toHaveCount(0);
   });
 
-  test("company settings: cost-visible accounts read, only an administrator saves", async ({ page }) => {
+  test("company settings: every cost-visible account reads and saves", async ({ page }) => {
     test.skip(!cast.costMember, "금액을 보는 부서 계정이 없습니다.");
-    await openAs(page, cast.costMember!, "/settings/company");
-    await expect(page.getByTestId("company-read-only")).toBeVisible();
-    await expect(page.getByTestId("company-save")).toHaveCount(0);
-    await openAs(page, cast.admin, "/settings/company");
-    await expect(page.getByTestId("company-save")).toBeVisible();
+    for (const actor of [cast.costMember!, cast.admin]) {
+      await openAs(page, actor, "/settings/company");
+      await expect(page.getByTestId("company-save")).toBeVisible();
+      await expect(page.getByTestId("price-add")).toBeEnabled();
+    }
   });
 
   test("logout in tab A clears tab B", async ({ page, context }) => {

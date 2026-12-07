@@ -47,7 +47,7 @@ def small(tmp_path: Path, ruleset: Ruleset) -> Iterator[Accounts]:
 # ── account management ──────────────────────────────────────────────────────
 def admin_routes(app) -> list[tuple[str, str]]:  # type: ignore[no-untyped-def]
     found = [(m, p) for m, p in routes_of(app) if p.startswith("/admin") and m not in ("HEAD", "OPTIONS")]
-    return sorted([*found, ("PUT", "/company")])
+    return sorted(found)
 
 
 BODIES = {
@@ -66,7 +66,7 @@ BODIES = {
 
 @pytest.mark.parametrize("name", DEPARTMENTS)
 def test_members_cannot_manage_anything(api: Accounts, name: str):
-    """auth-rbac §2: every /admin route and saving the company settings, for every department."""
+    """auth-rbac §2: every /admin route, for every department."""
     accounts, rfq_id = api, "rfq-000000000000"
     client = accounts[name]
     own = client.get("/auth/me").json()["data"]["viewer"]["user_id"]
@@ -74,8 +74,6 @@ def test_members_cannot_manage_anything(api: Accounts, name: str):
     assert len(routes) >= 8
     for method, path in routes:
         body = BODIES.get((method, shape(path)))
-        if path == "/company":
-            body = {"settings": {}, "profile": {}, "prices": []}
         response = client.request(method, filled(path, rfq_id, own), json=body)
         assert error_of(response) == (403, "forbidden"), (method, path)
     assert client.get("/auth/me").json()["data"]["viewer"]["role"] == "member"
@@ -457,3 +455,82 @@ def test_a_member_cannot_read_or_save_company_departments(small: Accounts):
     member = small["quality"]
     assert error_of(member.get("/admin/org-departments")) == (403, "forbidden")
     assert error_of(member.put("/admin/org-departments", json=org_body())) == (403, "forbidden")
+
+
+def test_placing_an_account_holds_the_department_list_but_not_while_hashing(
+    small: Accounts, monkeypatch: pytest.MonkeyPatch
+):
+    """auth-rbac §3a: a save cannot drop a department between an account's check and its commit, and the
+    slow password hash runs outside that lock so it never holds up saves or logins."""
+    import autorfx.auth.passwords as passwords
+
+    state, admin = small.state, small["admin"]
+    (department,) = admin.put("/admin/org-departments", json=org_body(estimating())).json()["data"][
+        "departments"
+    ]
+    seen: list[str] = []
+    real_hash, real_check = passwords.hash_password, state.auth._check_role
+
+    def hashing(password: str) -> str:
+        seen.append(f"hash:{state.org._lock.locked()}")
+        return real_hash(password)
+
+    def checking(role: str, department_id: str | None) -> None:
+        seen.append(f"check:{state.org._lock.locked()}")
+        real_check(role, department_id)
+
+    monkeypatch.setattr(passwords, "hash_password", hashing)
+    monkeypatch.setattr(state.auth, "_check_role", checking)
+    created = admin.post("/admin/users", json=estimator(department["id"]))
+    assert created.status_code == 200, created.text
+    moved = admin.patch(f"/admin/users/{created.json()['data']['user']['id']}", json={"department": "legal"})
+    assert moved.status_code == 200, moved.text
+    # create: a quick check first, the hash with no lock, then the check that counts, under the lock
+    assert seen == ["check:False", "hash:False", "check:True", "check:True"]
+
+
+def test_the_viewer_carries_its_areas_so_a_changed_scope_drops_open_screens(small: Accounts):
+    """auth-rbac §3a: changing only a company department's areas changes the viewer (and the screen's
+    scope key), so clauses loaded under the old scope do not stay on screen."""
+    admin = small["admin"]
+    (department,) = admin.put("/admin/org-departments", json=org_body(estimating())).json()["data"][
+        "departments"
+    ]
+    assert admin.post("/admin/users", json=estimator(department["id"])).status_code == 200
+    client = small.anonymous()
+    assert login(client, "estimator", "temporary password").status_code == 200
+    assert change_password(client, "temporary password", "a brand new password").status_code == 200
+    me = client.get("/auth/me").json()
+    assert_valid("viewer", me)
+    assert me["data"]["viewer"]["areas"] == ["production-approval", "sourcing"]
+
+    narrowed = admin.put(
+        "/admin/org-departments", json=org_body({**department, "areas": ["production-approval"]})
+    )
+    assert narrowed.status_code == 200, narrowed.text
+    assert client.get("/auth/me").json()["data"]["viewer"]["areas"] == ["production-approval"]
+    assert admin.get("/auth/me").json()["data"]["viewer"]["areas"] is None
+    rule = sorted(small.state.ruleset.work_areas.of_department("quality"))
+    assert small["quality"].get("/auth/me").json()["data"]["viewer"]["areas"] == rule
+
+
+def test_a_company_department_saves_the_company_settings_only_with_cost_visibility(small: Accounts):
+    """auth-rbac §2, §3a: a company department follows the same rule as a rule department: it reads and
+    saves the company settings when its cost visibility is on, and neither when it is off."""
+    admin = small["admin"]
+    saved = admin.put("/admin/org-departments", json=org_body(estimating(cost_visible=True)))
+    (department,) = saved.json()["data"]["departments"]
+    assert admin.post("/admin/users", json=estimator(department["id"])).status_code == 200
+    client = small.anonymous()
+    assert login(client, "estimator", "temporary password").status_code == 200
+    assert change_password(client, "temporary password", "a brand new password").status_code == 200
+
+    company = client.get("/company")
+    assert company.status_code == 200, company.text
+    body = {key: company.json()["data"][key] for key in ("settings", "profile", "prices")}
+    assert client.put("/company", json=body).status_code == 200
+
+    off = admin.put("/admin/org-departments", json=org_body({**department, "cost_visible": False}))
+    assert off.status_code == 200, off.text
+    assert error_of(client.get("/company")) == (403, "forbidden")
+    assert error_of(client.put("/company", json=body)) == (403, "forbidden")
